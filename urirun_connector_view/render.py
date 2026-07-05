@@ -74,6 +74,14 @@ border-radius:8px;font:11.5px/1.45 var(--mono);color:var(--dim);max-height:300px
 border-radius:7px;padding:6px 11px;cursor:pointer;letter-spacing:.02em}
 .dbg:hover{color:var(--ink);border-color:var(--accent)}
 .dbg-status{font:11px var(--mono);color:var(--faint);word-break:break-all}
+.koru-live{color:var(--done);font-weight:700}.koru-dead{color:var(--block);font-weight:700}
+.koru-last{font:11px var(--mono);color:var(--faint);margin:2px 14px 8px;word-break:break-all}
+.tk{display:grid;grid-template-columns:auto auto 1fr auto;gap:9px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:12.5px}
+.tk .tid{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.tst{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:5px;white-space:nowrap;font-weight:700}
+.tst-open{color:var(--plan);background:var(--plan-bg)}.tst-in_progress{color:var(--run);background:var(--run-bg);animation:pulse 1.4s ease-in-out infinite}
+.tst-done{color:var(--done);background:var(--done-bg)}.tst-waiting_input,.tst-blocked{color:var(--block);background:var(--block-bg)}.tst-claimed{color:var(--run);background:var(--run-bg)}
+.tk .tsrc{font-family:var(--mono);font-size:10px;color:var(--faint);white-space:nowrap}
 @media (max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.lanes{grid-template-columns:1fr}}
 """
 
@@ -137,6 +145,9 @@ def render_html(state: dict) -> str:
         '<button class="dbg" onclick="copyState(this)">Kopiuj stan (JSON)</button>'
         '<button class="dbg" onclick="makeSnapshot(this)">Zrzut debug → ticket</button>'
         '<span class="dbg-status" id="dbgstatus"></span></div>'
+        '<section class="lane run runs-lane" id="queue" hidden><h2><span class="dot"></span>'
+        'Autonomia (koru) — <span id="korustate">…</span><span class="count" id="qcount">0</span></h2>'
+        '<div class="koru-last" id="korulast"></div><div id="ticketlist"></div></section>'
         f'<section class="tiles">{tiles}</section>'
         '<section class="lane run runs-lane" id="runs" hidden><h2><span class="dot"></span>'
         'Runs — approved processes<span class="count" id="runcount">0</span></h2>'
@@ -192,6 +203,26 @@ def render_html(state: dict) -> str:
         ' else clearTimeout(loadRuns._t),loadRuns._t=setTimeout(loadRuns,10000);'
         '}catch(e){clearTimeout(loadRuns._t);loadRuns._t=setTimeout(loadRuns,10000);}}'
         'loadRuns();'
+        'async function loadQueue(){try{'
+        ' const r=await fetch("/api/work/queue");const d=await r.json();'
+        ' const sec=document.getElementById("queue");sec.hidden=false;'
+        ' const k=d.koru||{};'
+        ' const st=document.getElementById("korustate");'
+        ' st.className=k.running?"koru-live":"koru-dead";'
+        ' st.textContent=k.running?"● RUNNING (loop nie stoi)":"○ stopped";'
+        ' document.getElementById("qcount").textContent=d.total||0;'
+        ' document.getElementById("korulast").textContent=k.last_activity||"";'
+        ' const list=document.getElementById("ticketlist");'
+        ' list.replaceChildren(...(d.tickets||[]).map(t=>{'
+        '  const row=document.createElement("div");row.className="tk";'
+        '  const id=document.createElement("span");id.className="tid";id.textContent=t.id||"";'
+        '  const stt=document.createElement("span");stt.className="tst tst-"+(t.status||"open");stt.textContent=(t.status||"").replace("_"," ");'
+        '  const nm=document.createElement("span");nm.textContent=t.name||"";'
+        '  const src=document.createElement("span");src.className="tsrc";src.textContent=t.source||"";'
+        '  row.append(id,stt,nm,src);return row;}));'
+        ' clearTimeout(loadQueue._t);loadQueue._t=setTimeout(loadQueue,5000);'
+        '}catch(e){clearTimeout(loadQueue._t);loadQueue._t=setTimeout(loadQueue,10000);}}'
+        'loadQueue();'
         # navigator.clipboard is undefined over plain-HTTP LAN (non-secure context);
         # fall back to a hidden textarea + execCommand so copy still works off localhost.
         'async function copyToClipboard(text){'
