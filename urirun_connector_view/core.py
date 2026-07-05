@@ -62,10 +62,45 @@ def _recent_done(repo: str, limit: int) -> list[dict]:
         return []
 
 
+def _latest_run_by_uri() -> dict:
+    """Newest approve-run per item URI (from the dashboard's run records). Empty off-dashboard."""
+    try:
+        from urirun.host.work_runs import list_runs
+        runs = list_runs(tail_lines=1)
+    except Exception:  # noqa: BLE001 - runs are dashboard-side; the view degrades to the plan
+        return {}
+    by: dict = {}
+    for r in runs:  # newest first
+        uri = r.get("uri")
+        if uri and "://" in str(uri) and uri not in by:
+            by[uri] = r
+    return by
+
+
+def _fold_runs(now: list, done: list, blocked: list) -> tuple[list, list, list]:
+    """An approved gate must REFLECT its run: running → NOW, exit 0 → DONE (gone from
+    Blocked), failure → stays blocked with the exit code so the human can retry."""
+    by = _latest_run_by_uri()
+    kept = []
+    for it in blocked:
+        r = by.get(it.get("uri"))
+        if not r:
+            kept.append(it)
+        elif r.get("running"):
+            now = [*now, {**it, "tag": "approved", "meta": "running — see Runs panel"}]
+        elif r.get("exit") == 0:
+            done = [{"tag": "approved", "uri": it.get("uri"), "desc": it.get("desc"),
+                     "meta": "approved run finished — exit 0"}, *done]
+        else:
+            kept.append({**it, "lastExit": r.get("exit")})
+    return now, done, kept
+
+
 def _state(repo: str, done_limit: int) -> dict:
     plan = _load_plan()
     now, nxt, blocked = plan.get("now") or [], plan.get("next") or [], plan.get("blocked") or []
     done = _recent_done(repo, done_limit) if repo else []
+    now, done, blocked = _fold_runs(now, done, blocked)
     return {"now": now, "next": nxt, "done": done, "blocked": blocked,
             "counts": {"now": len(now), "next": len(nxt), "done": len(done), "blocked": len(blocked)},
             "generated_by": plan.get("generated_by") or "nxdo"}

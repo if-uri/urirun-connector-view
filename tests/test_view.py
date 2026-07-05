@@ -50,3 +50,27 @@ def test_nxdo_plan_maps_to_work_plan_and_renders():
     html = render_html({"now":[], "next":wp["next"], "done":[], "blocked":wp["blocked"],
                         "counts":{"now":0,"next":2,"done":0,"blocked":1}})
     assert "Publish dep chain" in html and "task://chore/command/do" in html
+
+
+def test_fold_runs_reflects_run_outcomes(monkeypatch):
+    from urirun_connector_view import core
+    blocked = [{"uri": "a://ok", "desc": "d1", "approve": {"cmd": "x"}},
+               {"uri": "b://fail", "desc": "d2", "approve": {"cmd": "y"}},
+               {"uri": "c://live", "desc": "d3", "approve": {"cmd": "z"}},
+               {"uri": "d://untouched", "desc": "d4"}]
+    monkeypatch.setattr(core, "_latest_run_by_uri", lambda: {
+        "a://ok": {"exit": 0, "running": False},
+        "b://fail": {"exit": 1, "running": False},
+        "c://live": {"exit": None, "running": True}})
+    now, done, kept = core._fold_runs([], [], blocked)
+    assert [i["uri"] for i in kept] == ["b://fail", "d://untouched"]
+    assert kept[0]["lastExit"] == 1
+    assert now[0]["uri"] == "c://live" and "running" in now[0]["meta"]
+    assert done[0]["uri"] == "a://ok" and done[0]["tag"] == "approved"
+
+
+def test_failed_gate_renders_retry_button():
+    html = render_html({"now": [], "next": [], "done": [], "blocked": [
+        {"uri": "b://fail", "desc": "d", "approve": {"cmd": "y"}, "lastExit": 1}],
+        "counts": {"now": 0, "next": 0, "done": 0, "blocked": 1}})
+    assert "Retry →" in html and "last attempt failed (exit 1)" in html

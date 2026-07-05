@@ -53,6 +53,22 @@ white-space:nowrap;font-weight:600;margin-top:1px}
 border-radius:7px;padding:7px 12px;cursor:pointer;letter-spacing:.02em}
 .approve:hover{filter:brightness(1.08)}.approve:disabled{opacity:.6;cursor:default}
 .approve.done{background:var(--done)}.approve.err{background:#c0453a}
+.runs-lane{margin:0 0 15px}
+.run-card{border-top:1px solid var(--line);padding:11px 14px}
+.run-card:first-child{border-top:0}
+.run-head{display:flex;align-items:center;gap:10px;cursor:pointer}
+.run-head .uri{flex:1}
+.run-when{font-family:var(--mono);font-size:10.5px;color:var(--faint);white-space:nowrap}
+.st{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;
+padding:3px 7px;border-radius:5px;font-weight:600;white-space:nowrap}
+.st-running{color:var(--run);background:var(--run-bg);animation:pulse 1.4s ease-in-out infinite}
+.st-ok{color:var(--done);background:var(--done-bg)}.st-fail{color:#c0453a;background:rgba(192,69,58,.14)}
+.st-done{color:var(--dim);background:var(--plan-bg)}
+@keyframes pulse{50%{opacity:.45}}
+.run-log{display:none;margin:9px 0 2px;padding:10px 12px;background:var(--ground);border:1px solid var(--line);
+border-radius:8px;font:11.5px/1.45 var(--mono);color:var(--dim);max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.run-card.open .run-log{display:block}
+.run-label{color:var(--dim);font-size:12.5px;margin-top:3px}
 @media (max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.lanes{grid-template-columns:1fr}}
 """
 
@@ -70,11 +86,16 @@ def _esc(v: Any) -> str:
 
 def _item(it: dict, chip_cls: str) -> str:
     chip = _esc(it.get("id") or it.get("tag") or chip_cls)
-    # Blocked items get an Approve button: the human unblocks the gate, the server does the rest.
+    # Blocked items that DECLARE an action get an Approve button: the human unblocks the
+    # gate, the server runs approve.cmd. Items without one are decisions made elsewhere.
     approve = ""
-    if chip_cls == "block":
-        approve = (f'<button class="approve" data-uri="{_esc(it.get("uri"))}" '
-                   f'onclick="approve(this)">Approve &amp; publish →</button>')
+    if chip_cls == "block" and it.get("approve"):
+        last_exit = it.get("lastExit")
+        label = "Approve &amp; run →" if last_exit is None else "Retry →"
+        failed = ("" if last_exit is None else
+                  f'<div class="meta">last attempt failed (exit {_esc(last_exit)}) — log in the Runs panel</div>')
+        approve = (failed + f'<button class="approve" data-uri="{_esc(it.get("uri"))}" '
+                   f'onclick="approve(this)">{label}</button>')
     return (f'<li><span class="chip c-{chip_cls}">{chip}</span><div>'
             f'<div class="uri">{_esc(it.get("uri"))}</div>'
             f'<div class="desc">{_esc(it.get("desc"))}</div>'
@@ -108,25 +129,60 @@ def render_html(state: dict) -> str:
         f'<p class="lede">Live state of the background loop ({gen} → koru → goal). Each row is a URI '
         'process; nothing runs that this view can\'t show.</p>'
         f'<section class="tiles">{tiles}</section>'
+        '<section class="lane run runs-lane" id="runs" hidden><h2><span class="dot"></span>'
+        'Runs — approved processes<span class="count" id="runcount">0</span></h2>'
+        '<div id="runlist"></div></section>'
         f'<div class="lanes">{lanes}</div>'
         '<div class="foot">one URL · any browser · served by the urirun dashboard at '
         'view://work/query/render · regenerated each cycle</div>'
         '</div>'
         '<script>'
         'async function approve(btn){'
-        ' btn.disabled=true; const was=btn.textContent; btn.textContent="Publishing…";'
+        ' btn.disabled=true; btn.textContent="Starting…";'
         ' try{'
         '  const r=await fetch("/api/work/approve",{method:"POST",'
         '   headers:{"Content-Type":"application/json"},'
         '   body:JSON.stringify({uri:btn.dataset.uri})});'
         '  const d=await r.json();'
         '  if(d.ok){btn.classList.add("done");'
-        '   btn.textContent="Approved — publishing in background";'
-        '   btn.title=d.message||"";}'
+        '   btn.textContent="Approved — running (see Runs panel)";'
+        '   btn.title=d.message||"";loadRuns();}'
         '  else{btn.classList.add("err");btn.disabled=false;'
         '   btn.textContent=(d.error||"Failed")+" — retry";}'
         ' }catch(e){btn.classList.add("err");btn.disabled=false;btn.textContent="Error — retry";}'
         '}'
+        'const openRuns=new Set();'
+        'function fmtWhen(ts){if(!ts)return"";const s=Math.max(0,(Date.now()/1000)-ts);'
+        ' if(s<90)return Math.round(s)+"s ago";if(s<5400)return Math.round(s/60)+"m ago";'
+        ' return new Date(ts*1000).toLocaleString();}'
+        'function runStatus(r){if(r.running)return["st-running","running"];'
+        ' if(r.exit===0)return["st-ok","exit 0"];'
+        ' if(r.exit===null||r.exit===undefined)return["st-done","finished"];'
+        ' return["st-fail","exit "+r.exit];}'
+        'function runCard(r){const card=document.createElement("div");card.className="run-card";'
+        ' if(openRuns.has(r.id)||r.running)card.classList.add("open");'
+        ' const head=document.createElement("div");head.className="run-head";'
+        ' const st=document.createElement("span");const[c,t]=runStatus(r);st.className="st "+c;st.textContent=t;'
+        ' const uri=document.createElement("span");uri.className="uri";uri.textContent=r.uri||r.id;'
+        ' const when=document.createElement("span");when.className="run-when";when.textContent=fmtWhen(r.started);'
+        ' head.append(st,uri,when);card.append(head);'
+        ' if(r.label){const l=document.createElement("div");l.className="run-label";l.textContent=r.label;card.append(l);}'
+        ' const log=document.createElement("pre");log.className="run-log";'
+        ' log.textContent=r.tail||"(no output yet)";card.append(log);'
+        ' head.onclick=()=>{card.classList.toggle("open");'
+        '  card.classList.contains("open")?openRuns.add(r.id):openRuns.delete(r.id);'
+        '  if(card.classList.contains("open"))log.scrollTop=log.scrollHeight;};'
+        ' return card;}'
+        'async function loadRuns(){try{'
+        ' const r=await fetch("/api/work/runs");const d=await r.json();const runs=d.runs||[];'
+        ' const sec=document.getElementById("runs");sec.hidden=runs.length===0;'
+        ' document.getElementById("runcount").textContent=runs.length;'
+        ' const list=document.getElementById("runlist");list.replaceChildren(...runs.map(runCard));'
+        ' list.querySelectorAll(".run-card.open .run-log").forEach(l=>l.scrollTop=l.scrollHeight);'
+        ' if(runs.some(x=>x.running))clearTimeout(loadRuns._t),loadRuns._t=setTimeout(loadRuns,2500);'
+        ' else clearTimeout(loadRuns._t),loadRuns._t=setTimeout(loadRuns,10000);'
+        '}catch(e){clearTimeout(loadRuns._t);loadRuns._t=setTimeout(loadRuns,10000);}}'
+        'loadRuns();'
         '</script>'
         '</body></html>'
     )

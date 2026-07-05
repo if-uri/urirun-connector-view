@@ -1,26 +1,32 @@
 {
-  "schema": "control/work-plan.v1",
-  "generated_by": "nxdo",
-  "now": [
-    {"uri": "agent://koru/task/command/run", "tag": "koru", "title": "#view-approve-action",
-     "desc": "Wiring the Approve button in the Blocked lane to run each item's action.", "who": "koru", "meta": "started"}
-  ],
-  "next": [
-    {"id": "T-1", "uri": "release://deps/chain/command/publish",
-     "desc": "Publish urirun extras (declarative, openapi-import, uinput, widgets) so urirun[host] resolves.", "meta": "owner goal"},
-    {"id": "T-2", "uri": "node://persist/query/diagnose",
-     "desc": "Fix persist-across-restart: node loads only built-ins on startup.", "meta": "ends re-deploy toil"},
-    {"id": "T-3", "uri": "lenovo://update/command/pull",
-     "desc": "pip install -U urirun on the node once 0.4.19x is on PyPI; restart with node-verbose.sh.", "meta": "gets verbose+QR+card"}
-  ],
-  "blocked": [
-    {"uri": "release://urirun/command/publish", "tag": "gate",
-     "desc": "Publish urirun to PyPI so the node gets this session's changes (verbose, QR, node card, standards, vision). The dependency chain (contract 0.1.1 / router 0.2.1 / flow 0.2.3) is already published.",
-     "who": "approve to publish now",
-     "meta": "get.urirun.com serves 0.4.190 until this ships",
-     "approve": {
-       "label": "Building + uploading urirun to PyPI now. Then run pip install -U urirun on the node.",
-       "cmd": "cd adapters/python && python -m build && python -m twine upload --skip-existing dist/urirun-$(cat VERSION)*"
-     }}
-  ]
+ "schema": "control/work-plan.v1",
+ "generated_by": "nxdo",
+ "now": [
+  {"uri": "agent://claude/task/command/run", "tag": "claude", "title": "#work-runs-panel",
+   "desc": "Runs panel on /work: every Approve now gets a durable run record with live progress + logs.", "who": "claude", "meta": "this session"},
+  {"uri": "agent://claude/task/command/run", "tag": "claude", "title": "#urivision-runtime",
+   "desc": "urirun-connector-urivision-runtime BUILT: catalog + explain + guarded call over urivision's CapabilityRegistry; installed editable, 6/6 tests.", "who": "claude", "meta": "done this session"}
+ ],
+ "next": [
+  {"id": "T-1", "uri": "runtime://host/capabilities/query/list",
+   "desc": "Serve the new runtime:// routes (installed connectors are not auto-served): add to node/dashboard allow-list, then point the NL planner at the catalog.", "meta": "connector ready, serving pending"},
+  {"id": "T-2", "uri": "lenovo://update/command/pull",
+   "desc": "pip install -U urirun==0.4.194 on node .201 and restart — picks up this week's fixes (verbose, QR, node card).", "meta": "0.4.194 is live on PyPI"},
+  {"id": "T-3", "uri": "release://ci/oidc/query/verify",
+   "desc": "After OIDC is configured: gh run rerun on release.yml and confirm trusted publishing works end-to-end.", "meta": "unblocks autonomous release"}
+ ],
+ "blocked": [
+  {"uri": "release://scanner/command/publish", "tag": "gate",
+   "desc": "urirun-connector-scanner 0.1.4 bounced off PyPI's new-project rate limit (429) yesterday. Dists are built and twine-checked; retry the upload.",
+   "who": "approve to retry now",
+   "meta": "last of the 9 sub-packages",
+   "approve": {
+    "label": "Uploading urirun-connector-scanner 0.1.4 to PyPI (twine, --skip-existing).",
+    "cmd": "cd /home/tom/github/if-uri/urirun-connector-scanner && /home/tom/github/if-uri/urirun/venv/bin/python -m twine upload --skip-existing dist/*"
+   }},
+  {"uri": "release://ci/oidc/command/configure", "tag": "gate",
+   "desc": "One-time, web-only: pypi.org → project urirun → Settings → Publishing → Add GitHub publisher (owner if-uri, repo urirun, workflow release.yml). After this, CI releases are fully autonomous.",
+   "who": "Tom (pypi.org web UI)",
+   "meta": "manual publish of 0.4.194 already done via Approve"}
+ ]
 }
