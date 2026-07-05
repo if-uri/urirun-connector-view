@@ -1,0 +1,12 @@
+{
+  "id": "view", "name": "Work View", "status": "available", "category": "Observability",
+  "summary": "Assemble and render the ONE view of autonomous work (now/next/done/blocked) — the legible surface for background goal/koru/nxdo activity, served by the dashboard at one URL.",
+  "description": "Background autonomy is trustworthy only if it is legible. This connector assembles the live work state (DONE from git, NEXT from an nxdo work-plan, BLOCKED gates, NOW running agents) and renders it as a single self-contained, theme-aware HTML page the host dashboard serves at one URL — viewable on any browser and OS. Read-only queries, in-process; no external resources in the output (CSP-safe).",
+  "useCases": [
+    "Give the user one always-on view of what the autonomous loop is doing and what it will do.",
+    "Make koru/nxdo/goal background work transparent (each row is a URI process).",
+    "Surface release blockers (dep-health) and the plan next to recent commits."
+  ],
+  "flowExample": ["view://host/work/query/status", "view://host/work/query/render"],
+  "requires": ["python>=3.10"]
+}

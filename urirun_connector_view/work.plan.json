@@ -1,0 +1,23 @@
+{
+  "schema": "control/work-plan.v1",
+  "generated_by": "nxdo",
+  "now": [
+    {"uri": "agent://koru/task/command/run", "tag": "koru", "title": "#view-status-route",
+     "desc": "Building the view://work/status render route.", "who": "koru", "meta": "started"}
+  ],
+  "next": [
+    {"id": "T-1", "uri": "release://deps/chain/command/publish",
+     "desc": "Publish urirun-contract → flow → … then urirun 0.4.191 (dep-ordered).", "meta": "owner goal · unblocks release"},
+    {"id": "T-2", "uri": "node://persist/query/diagnose",
+     "desc": "Fix persist-across-restart: node loads only built-ins on startup.", "meta": "ends re-deploy toil"},
+    {"id": "T-3", "uri": "ci://release/gate/command/add",
+     "desc": "Add dep-health gate to release.yml so a bump can't auto-publish a broken package.", "meta": "safety"},
+    {"id": "T-4", "uri": "migrate://routes/command/alias",
+     "desc": "Migrate 4 grandfathered routes to the class standard with aliases.", "meta": "validator 36→40/40"}
+  ],
+  "blocked": [
+    {"uri": "release://urirun/0.4.191/command/publish", "tag": "gate",
+     "desc": "dep-health FAIL — urirun depends on 6 packages not on PyPI. CI auto-publishes without this gate.",
+     "who": "needs goal dep-ordered release", "meta": "get.urirun.com serves 0.4.190 (correct, older)"}
+  ]
+}

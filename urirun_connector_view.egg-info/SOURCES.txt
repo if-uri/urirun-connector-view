@@ -1,0 +1,14 @@
+README.md
+pyproject.toml
+tests/test_view.py
+urirun_connector_view/__init__.py
+urirun_connector_view/connector.manifest.json
+urirun_connector_view/core.py
+urirun_connector_view/render.py
+urirun_connector_view/work.plan.json
+urirun_connector_view.egg-info/PKG-INFO
+urirun_connector_view.egg-info/SOURCES.txt
+urirun_connector_view.egg-info/dependency_links.txt
+urirun_connector_view.egg-info/entry_points.txt
+urirun_connector_view.egg-info/requires.txt
+urirun_connector_view.egg-info/top_level.txt

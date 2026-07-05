@@ -1,0 +1,5 @@
+[console_scripts]
+urirun-view = urirun_connector_view.core:main
+
+[urirun.bindings]
+view = urirun_connector_view.core:urirun_bindings

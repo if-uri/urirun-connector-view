@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "urirun-connector-view"
+version = "0.1.0"
+description = "One view of autonomous work (now/next/done/blocked) as view:// URI routes rendering self-contained HTML"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Tom Sapletta" }]
+dependencies = ["urirun>=0.4.14"]
+[project.scripts]
+urirun-view = "urirun_connector_view.core:main"
+[project.entry-points."urirun.bindings"]
+view = "urirun_connector_view.core:urirun_bindings"
+[tool.setuptools.packages.find]
+include = ["urirun_connector_view*"]
+[tool.setuptools.package-data]
+urirun_connector_view = ["connector.manifest.json", "work.plan.json"]
