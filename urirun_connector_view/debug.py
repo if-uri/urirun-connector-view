@@ -129,7 +129,7 @@ def snapshot_list(limit: int = 20) -> dict[str, Any]:
 # lists/downloads reports by client IP from the last day, then DELETES the mesh session
 # (pull-then-delete: nothing lingers; a new report starts a new session).
 _MESH_URL_ENV = "URIRUN_DEBUG_MESH_URL"
-_MESH_DEFAULT = "https://mesh.ifuri.com/api/debug"
+_MESH_DEFAULT = "https://mesh.urirun.com/api/debug"
 
 
 def _mesh_url() -> str:
