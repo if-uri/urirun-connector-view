@@ -149,10 +149,14 @@ def _report_key() -> bytes:
     return kf.read_bytes()
 
 
-def _mesh_post(path: str, payload: dict) -> dict:
+def _mesh_post(path: str, payload: dict, *, admin: bool = False) -> dict:
     from urllib.request import Request, urlopen
-    req = Request(_mesh_url() + path, data=json.dumps(payload).encode("utf-8"),
-                  headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if admin:  # pull/session-delete are admin-gated on the relay (X-Mesh-Token)
+        tok = os.environ.get("URIRUN_DEBUG_ADMIN_TOKEN") or ""
+        if tok:
+            headers["X-Mesh-Token"] = tok
+    req = Request(_mesh_url() + path, data=json.dumps(payload).encode("utf-8"), headers=headers)
     with urlopen(req, timeout=15) as resp:  # noqa: S310 - operator-configured TLS relay
         return json.loads(resp.read().decode("utf-8"))
 
@@ -194,7 +198,7 @@ def report_pull(ip: str = "", hours: int = 24) -> dict[str, Any]:
         return urirun.fail("ip is required", connector=CONNECTOR_ID, action="debug-report-pull")
     try:
         from cryptography.fernet import Fernet
-        got = _mesh_post("/pull", {"ip": ip, "hours": int(hours)})
+        got = _mesh_post("/pull", {"ip": ip, "hours": int(hours)}, admin=True)
         if not got.get("ok"):
             return urirun.fail(got.get("error") or "mesh pull failed",
                                connector=CONNECTOR_ID, action="debug-report-pull")
@@ -207,7 +211,7 @@ def report_pull(ip: str = "", hours: int = 24) -> dict[str, Any]:
             p = outbox / f"pulled-{rep.get('reportId', 'x')}.json"
             p.write_text(body, encoding="utf-8")
             saved.append(str(p))
-        _mesh_post("/session/delete", {"ip": ip})
+        _mesh_post("/session/delete", {"ip": ip}, admin=True)
         return urirun.ok(connector=CONNECTOR_ID, action="debug-report-pull",
                          pulled=len(saved), saved=saved, sessionDeleted=True)
     except Exception as exc:  # noqa: BLE001

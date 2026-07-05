@@ -16,6 +16,14 @@
    "desc": "After OIDC is configured: gh run rerun on release.yml and confirm trusted publishing works end-to-end.", "meta": "unblocks autonomous release"}
  ],
  "blocked": [
+  {"uri": "release://urivision/command/publish", "tag": "gate",
+   "desc": "urivision 0.3.0 (URI Runtime Control Plane, 18 capabilities) + its two connectors are built and twine-checked, but urivision is NOT on PyPI yet — so the latest urivision is unusable on other machines/nodes (e.g. lenovo). Publish urivision + urirun-connector-urivision + urirun-connector-urivision-runtime.",
+   "who": "approve to publish now",
+   "meta": "venv had stale 0.1.0; fixed to 0.3.0 editable; suites green",
+   "approve": {
+    "label": "Uploading urivision 0.3.0 + both connectors to PyPI (twine, --skip-existing).",
+    "cmd": "for r in urivision urirun-connector-urivision urirun-connector-urivision-runtime; do (cd /home/tom/github/if-uri/$r && /home/tom/github/if-uri/urirun/venv/bin/python -m twine upload --skip-existing dist/*); done"
+   }},
   {"uri": "release://scanner/command/publish", "tag": "gate",
    "desc": "urirun-connector-scanner 0.1.4 bounced off PyPI's new-project rate limit (429) yesterday. Dists are built and twine-checked; retry the upload.",
    "who": "approve to retry now",
