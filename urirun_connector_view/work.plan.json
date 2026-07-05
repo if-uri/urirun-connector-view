@@ -24,6 +24,14 @@
     "label": "Uploading urivision 0.3.0 + both connectors to PyPI (twine, --skip-existing).",
     "cmd": "for r in urivision urirun-connector-urivision urirun-connector-urivision-runtime; do (cd /home/tom/github/if-uri/$r && /home/tom/github/if-uri/urirun/venv/bin/python -m twine upload --skip-existing dist/*); done"
    }},
+  {"uri": "release://fleet/command/publish", "tag": "gate",
+   "desc": "urirun-fleet 0.1.0 (fleet reconciliation: desired/actual/diff/status/smoke/execute/rollout) + urirun-connector-nodeadmin 0.1.0 (node-side backend: node:// restart/rebuild/upgrade/rollback) are built and twine-checked. Publish so nodes can install nodeadmin (`--connectors kvm,nodeadmin`) and the host can remotely reconcile them. Closes the fleet loop.",
+   "who": "approve to publish now",
+   "meta": "34 tests green (fleet 24 + nodeadmin 9 + build); needed for remote lenovo management",
+   "approve": {
+    "label": "Uploading urirun-fleet + urirun-connector-nodeadmin to PyPI (twine, --skip-existing).",
+    "cmd": "for r in urirun-fleet urirun-connector-nodeadmin; do (cd /home/tom/github/if-uri/$r && /home/tom/github/if-uri/urirun/venv/bin/python -m twine upload --skip-existing dist/*); done"
+   }},
   {"uri": "release://scanner/command/publish", "tag": "gate",
    "desc": "urirun-connector-scanner 0.1.4 bounced off PyPI's new-project rate limit (429) yesterday. Dists are built and twine-checked; retry the upload.",
    "who": "approve to retry now",
