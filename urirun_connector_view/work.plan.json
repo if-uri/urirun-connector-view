@@ -2,18 +2,16 @@
  "schema": "control/work-plan.v1",
  "generated_by": "nxdo",
  "now": [
-  {"uri": "agent://claude/task/command/run", "tag": "claude", "title": "#work-runs-panel",
-   "desc": "Runs panel on /work: every Approve now gets a durable run record with live progress + logs.", "who": "claude", "meta": "this session"},
-  {"uri": "agent://claude/task/command/run", "tag": "claude", "title": "#urivision-runtime",
-   "desc": "urirun-connector-urivision-runtime BUILT: catalog + explain + guarded call over urivision's CapabilityRegistry; installed editable, 6/6 tests.", "who": "claude", "meta": "done this session"}
+  {"uri": "reasoner://host/office.work/command/run", "tag": "claude", "title": "#scenario-8-office-lenovo",
+   "desc": "DONE: reasoner resolved 'office on lenovo' → host_fallback (headless), produced .md + .xlsx (round-trip verified), gates clean. See Runs panel.", "who": "claude", "meta": "headless, no GUI/LibreOffice/CDP"}
  ],
  "next": [
-  {"id": "T-1", "uri": "runtime://host/capabilities/query/list",
-   "desc": "Serve the new runtime:// routes (installed connectors are not auto-served): add to node/dashboard allow-list, then point the NL planner at the catalog.", "meta": "connector ready, serving pending"},
-  {"id": "T-2", "uri": "flow://host/linkedin-proxy-post/command/run",
-   "desc": "Proof automation staged (.urirun/flows/linkedin-proxy-post.yaml): LLM content + laptop camera photo + post on the LinkedIn webmock. BLOCKED on one command run ON the laptop: curl -fsSL https://get.urirun.com/node.sh | bash -s -- --name laptop --connectors kvm (installer fixed + deployed today).", "meta": "node .201 down: ping ok, no service"},
-  {"id": "T-3", "uri": "release://ci/oidc/query/verify",
-   "desc": "After OIDC is configured: gh run rerun on release.yml and confirm trusted publishing works end-to-end.", "meta": "unblocks autonomous release"}
+  {"id": "S1", "uri": "content.linkedin.from_youtube/command/run",
+   "desc": "Scenario 1: LinkedIn post from YouTube stream. Reasoner path: youtube→transcript→highlights→llm-post→clip→thumbnail→APPROVAL→schedule. Needs connectors: youtube, media, linkedin (none served) → resolves to draft + human handoff.", "meta": "gate: human_approval_before_publish"},
+  {"id": "S2", "uri": "procurement.fiverr.pcb/command/run",
+   "desc": "Scenario 2/4/5: order PCB on Fiverr. Reasoner path: fs-search→kicad-summary→brief→package→vendor-search→APPROVAL(message)→APPROVAL(payment). Needs: eda/fiverr connectors → resolves to ZIP package + vendor shortlist for manual send.", "meta": "gates: message + payment"},
+  {"id": "S6", "uri": "business.offer.prepare/command/run",
+   "desc": "Scenario 6: client offer PDF from scattered files. Reasoner path: fs-search→ocr→records→llm-offer→pdf→email-draft→APPROVAL(send). Autonomous up to the draft; send gated.", "meta": "gate: human_approval_before_send"}
  ],
  "blocked": [
   {"uri": "release://urivision/command/publish", "tag": "gate",

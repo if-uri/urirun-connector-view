@@ -2,4 +2,5 @@
 urirun-view = urirun_connector_view.core:main
 
 [urirun.bindings]
+debug = urirun_connector_view.debug:urirun_bindings
 view = urirun_connector_view.core:urirun_bindings

@@ -5,6 +5,7 @@ urirun_connector_view/__init__.py
 urirun_connector_view/connector.manifest.json
 urirun_connector_view/contracts.json
 urirun_connector_view/core.py
+urirun_connector_view/debug.py
 urirun_connector_view/plan_adapter.py
 urirun_connector_view/render.py
 urirun_connector_view/work.plan.json
