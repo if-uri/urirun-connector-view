@@ -49,6 +49,10 @@ white-space:nowrap;font-weight:600;margin-top:1px}
 .desc{color:var(--dim);font-size:12.5px;margin-top:3px}
 .meta{color:var(--faint);font-family:var(--mono);font-size:10.5px;margin-top:5px}
 .foot{margin-top:22px;color:var(--faint);font-size:12px;font-family:var(--mono);letter-spacing:.02em}
+.approve{margin-top:9px;font:600 12px var(--mono);color:#fff;background:var(--block);border:0;
+border-radius:7px;padding:7px 12px;cursor:pointer;letter-spacing:.02em}
+.approve:hover{filter:brightness(1.08)}.approve:disabled{opacity:.6;cursor:default}
+.approve.done{background:var(--done)}.approve.err{background:#c0453a}
 @media (max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.lanes{grid-template-columns:1fr}}
 """
 
@@ -66,11 +70,17 @@ def _esc(v: Any) -> str:
 
 def _item(it: dict, chip_cls: str) -> str:
     chip = _esc(it.get("id") or it.get("tag") or chip_cls)
+    # Blocked items get an Approve button: the human unblocks the gate, the server does the rest.
+    approve = ""
+    if chip_cls == "block":
+        approve = (f'<button class="approve" data-uri="{_esc(it.get("uri"))}" '
+                   f'onclick="approve(this)">Approve &amp; publish →</button>')
     return (f'<li><span class="chip c-{chip_cls}">{chip}</span><div>'
             f'<div class="uri">{_esc(it.get("uri"))}</div>'
             f'<div class="desc">{_esc(it.get("desc"))}</div>'
             + (f'<div class="meta">{_esc(it.get("who") or "")} {_esc(it.get("meta") or "")}</div>'
                if (it.get("who") or it.get("meta")) else "")
+            + approve
             + "</div></li>")
 
 
@@ -101,5 +111,22 @@ def render_html(state: dict) -> str:
         f'<div class="lanes">{lanes}</div>'
         '<div class="foot">one URL · any browser · served by the urirun dashboard at '
         'view://work/query/render · regenerated each cycle</div>'
-        '</div></body></html>'
+        '</div>'
+        '<script>'
+        'async function approve(btn){'
+        ' btn.disabled=true; const was=btn.textContent; btn.textContent="Publishing…";'
+        ' try{'
+        '  const r=await fetch("/api/work/approve",{method:"POST",'
+        '   headers:{"Content-Type":"application/json"},'
+        '   body:JSON.stringify({uri:btn.dataset.uri})});'
+        '  const d=await r.json();'
+        '  if(d.ok){btn.classList.add("done");'
+        '   btn.textContent="Approved — publishing in background";'
+        '   btn.title=d.message||"";}'
+        '  else{btn.classList.add("err");btn.disabled=false;'
+        '   btn.textContent=(d.error||"Failed")+" — retry";}'
+        ' }catch(e){btn.classList.add("err");btn.disabled=false;btn.textContent="Error — retry";}'
+        '}'
+        '</script>'
+        '</body></html>'
     )
