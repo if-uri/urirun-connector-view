@@ -2,8 +2,8 @@
  "schema": "control/work-plan.v1",
  "generated_by": "nxdo",
  "now": [
-  {"uri": "reasoner://host/office.work/command/run", "tag": "claude", "title": "#scenario-8-office-lenovo",
-   "desc": "DONE: reasoner resolved 'office on lenovo' → host_fallback (headless), produced .md + .xlsx (round-trip verified), gates clean. See Runs panel.", "who": "claude", "meta": "headless, no GUI/LibreOffice/CDP"}
+  {"uri": "reasoner://host/office.work/command/run", "tag": "gate", "title": "#scenario-8-office-lenovo",
+   "desc": "CORRECTED (silent-failure caught by reflection): host_fallback produced .md + .xlsx ON THE HOST (~/.urirun/artifacts/office-test/), but the 'sync to lenovo' step never ran (lenovo blocked). So 'office ON lenovo' was NOT achieved — the postcondition only checked host-file-exists (too weak). Real goal met only when the artifact is ON the target node.", "who": "reflection flagged goal_achieved=False", "meta": "silent failure: claimed ok, postcondition on target FAILED"}
  ],
  "next": [
   {"id": "S1", "uri": "content.linkedin.from_youtube/command/run",
