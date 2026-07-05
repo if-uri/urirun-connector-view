@@ -1,0 +1,14 @@
+{
+  "contracts": {
+    "work/plan/command/refresh": {
+      "version": "v1", "effect": "command", "reversible": false,
+      "inp": { "nxdo_plan": "dict", "now": "?list", "blocked": "?list" },
+      "out": { "connector": "const:view", "action": "const:view-plan-refresh", "persisted": "str", "next_count": "int" },
+      "errors": ["invalid-argument"],
+      "examples": [
+        { "payload": { "nxdo_plan": { "tasks": [] } },
+          "result": { "ok": true, "connector": "view", "action": "view-plan-refresh", "persisted": "work.plan.json", "next_count": 0 } }
+      ]
+    }
+  }
+}

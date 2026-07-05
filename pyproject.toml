@@ -17,4 +17,4 @@ view = "urirun_connector_view.core:urirun_bindings"
 [tool.setuptools.packages.find]
 include = ["urirun_connector_view*"]
 [tool.setuptools.package-data]
-urirun_connector_view = ["connector.manifest.json", "work.plan.json"]
+urirun_connector_view = ["connector.manifest.json", "work.plan.json", "contracts.json"]
