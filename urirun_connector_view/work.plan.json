@@ -10,8 +10,8 @@
  "next": [
   {"id": "T-1", "uri": "runtime://host/capabilities/query/list",
    "desc": "Serve the new runtime:// routes (installed connectors are not auto-served): add to node/dashboard allow-list, then point the NL planner at the catalog.", "meta": "connector ready, serving pending"},
-  {"id": "T-2", "uri": "lenovo://update/command/pull",
-   "desc": "pip install -U urirun==0.4.194 on node .201 and restart — picks up this week's fixes (verbose, QR, node card).", "meta": "0.4.194 is live on PyPI"},
+  {"id": "T-2", "uri": "flow://host/linkedin-proxy-post/command/run",
+   "desc": "Proof automation staged (.urirun/flows/linkedin-proxy-post.yaml): LLM content + laptop camera photo + post on the LinkedIn webmock. BLOCKED on one command run ON the laptop: curl -fsSL https://get.urirun.com/node.sh | bash -s -- --name laptop --connectors kvm (installer fixed + deployed today).", "meta": "node .201 down: ping ok, no service"},
   {"id": "T-3", "uri": "release://ci/oidc/query/verify",
    "desc": "After OIDC is configured: gh run rerun on release.yml and confirm trusted publishing works end-to-end.", "meta": "unblocks autonomous release"}
  ],

@@ -1,0 +1,127 @@
+# Author: Tom Sapletta · Part of the ifURI solution.
+"""debug:// — one-call state dumps for debugging and ticket creation.
+
+Collects EVERYTHING relevant in one JSON: work lanes, approve-runs (with log tails),
+recent error records, registered nodes, host/urirun versions. Served two ways:
+``state/query/full`` returns it (the dashboard's copy-to-clipboard), and
+``snapshot/command/create`` persists it under ``~/.urirun/host-dashboard/debug/``
+so a later ticket can attach the exact state at failure time. Every collector is
+guarded — a broken section becomes {"error": …}, never a crash.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import urirun
+
+CONNECTOR_ID = "debug"
+conn = urirun.connector(CONNECTOR_ID, scheme="debug")
+
+_DEBUG_DIR_ENV = "URIRUN_DEBUG_DIR"
+
+
+def _debug_dir() -> Path:
+    d = Path(os.environ.get(_DEBUG_DIR_ENV) or "~/.urirun/host-dashboard/debug").expanduser()
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _guard(fn):
+    try:
+        return fn()
+    except Exception as exc:  # noqa: BLE001 - a broken section must not break the dump
+        return {"error": str(exc)}
+
+
+def _tail_jsonl(path: str, limit: int) -> list:
+    p = Path(path).expanduser()
+    if not p.exists():
+        return []
+    rows = p.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-limit:]
+    out = []
+    for line in rows:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            out.append({"raw": line[:400]})
+    return out
+
+
+def full_state(repo: str = "", tail_lines: int = 80) -> dict[str, Any]:
+    """The whole debuggable state in one dict (schema debug/state.v1)."""
+    import platform
+
+    def _work():
+        from urirun_connector_view.core import _state
+        return _state(repo, 8)
+
+    def _runs():
+        from urirun.host.work_runs import list_runs
+        return list_runs(tail_lines=int(tail_lines))
+
+    def _urirun_version():
+        import importlib.metadata as m
+        return m.version("urirun")
+
+    def _nodes():
+        return json.loads(Path("~/.urirun/nodes.json").expanduser().read_text(encoding="utf-8"))
+
+    return {
+        "schema": "debug/state.v1",
+        "generated": time.time(),
+        "host": _guard(lambda: {"python": sys.version.split()[0], "platform": platform.platform(),
+                                "urirun": _guard(_urirun_version)}),
+        "work": _guard(_work),
+        "runs": _guard(_runs),
+        "errors": _guard(lambda: _tail_jsonl("~/.urirun/errors.jsonl", 20)),
+        "nodes": _guard(_nodes),
+    }
+
+
+@conn.handler("state/query/full", isolated=False,
+              meta={"label": "Full debuggable state as one JSON (work lanes, runs+logs, errors, nodes)"})
+def state_full(repo: str = "", tail_lines: int = 80) -> dict[str, Any]:
+    """Everything a debugging session needs, in one read-only call — what the /work
+    'copy state' button serves."""
+    try:
+        return urirun.ok(connector=CONNECTOR_ID, action="debug-state", state=full_state(repo, tail_lines))
+    except Exception as exc:  # noqa: BLE001
+        return urirun.fail(str(exc), connector=CONNECTOR_ID, action="debug-state")
+
+
+@conn.handler("snapshot/command/create", isolated=False,
+              meta={"label": "Persist a debug snapshot (JSON dump) for a future ticket"})
+def snapshot_create(repo: str = "", label: str = "") -> dict[str, Any]:
+    """Write the full state to ``~/.urirun/host-dashboard/debug/snapshot-<ts>[-label].json``
+    — the attachment for a ticket filed later."""
+    try:
+        state = full_state(repo)
+        slug = "".join(c if c.isalnum() else "-" for c in label)[:40].strip("-")
+        name = "snapshot-" + time.strftime("%Y%m%dT%H%M%S") + (f"-{slug}" if slug else "") + ".json"
+        path = _debug_dir() / name
+        body = json.dumps(state, ensure_ascii=False, indent=1, default=str)
+        path.write_text(body, encoding="utf-8")
+        return urirun.ok(connector=CONNECTOR_ID, action="debug-snapshot", path=str(path),
+                         bytes=len(body), sections=sorted(state.keys()))
+    except Exception as exc:  # noqa: BLE001
+        return urirun.fail(str(exc), connector=CONNECTOR_ID, action="debug-snapshot")
+
+
+@conn.handler("snapshot/query/list", isolated=False,
+              meta={"label": "List persisted debug snapshots (newest first)"})
+def snapshot_list(limit: int = 20) -> dict[str, Any]:
+    try:
+        rows = sorted(_debug_dir().glob("snapshot-*.json"), reverse=True)[:int(limit)]
+        return urirun.ok(connector=CONNECTOR_ID, action="debug-snapshots",
+                         snapshots=[{"path": str(p), "bytes": p.stat().st_size} for p in rows])
+    except Exception as exc:  # noqa: BLE001
+        return urirun.fail(str(exc), connector=CONNECTOR_ID, action="debug-snapshots")
+
+
+def urirun_bindings() -> dict[str, Any]:
+    return conn.bindings()

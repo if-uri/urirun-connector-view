@@ -69,6 +69,11 @@ padding:3px 7px;border-radius:5px;font-weight:600;white-space:nowrap}
 border-radius:8px;font:11.5px/1.45 var(--mono);color:var(--dim);max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-word}
 .run-card.open .run-log{display:block}
 .run-label{color:var(--dim);font-size:12.5px;margin-top:3px}
+.dbg-row{display:flex;align-items:center;gap:9px;margin:14px 0 2px}
+.dbg{font:600 11.5px var(--mono);color:var(--dim);background:var(--surface);border:1px solid var(--line);
+border-radius:7px;padding:6px 11px;cursor:pointer;letter-spacing:.02em}
+.dbg:hover{color:var(--ink);border-color:var(--accent)}
+.dbg-status{font:11px var(--mono);color:var(--faint);word-break:break-all}
 @media (max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.lanes{grid-template-columns:1fr}}
 """
 
@@ -128,6 +133,10 @@ def render_html(state: dict) -> str:
         '<h1>Autonomous work — one view</h1>'
         f'<p class="lede">Live state of the background loop ({gen} → koru → goal). Each row is a URI '
         'process; nothing runs that this view can\'t show.</p>'
+        '<div class="dbg-row">'
+        '<button class="dbg" onclick="copyState(this)">Kopiuj stan (JSON)</button>'
+        '<button class="dbg" onclick="makeSnapshot(this)">Zrzut debug → ticket</button>'
+        '<span class="dbg-status" id="dbgstatus"></span></div>'
         f'<section class="tiles">{tiles}</section>'
         '<section class="lane run runs-lane" id="runs" hidden><h2><span class="dot"></span>'
         'Runs — approved processes<span class="count" id="runcount">0</span></h2>'
@@ -183,6 +192,19 @@ def render_html(state: dict) -> str:
         ' else clearTimeout(loadRuns._t),loadRuns._t=setTimeout(loadRuns,10000);'
         '}catch(e){clearTimeout(loadRuns._t);loadRuns._t=setTimeout(loadRuns,10000);}}'
         'loadRuns();'
+        'async function copyState(btn){const st=document.getElementById("dbgstatus");'
+        ' btn.disabled=true;st.textContent="pobieram…";'
+        ' try{const r=await fetch("/api/work/debug");const d=await r.json();'
+        '  const text=JSON.stringify(d.state||d,null,1);'
+        '  await navigator.clipboard.writeText(text);'
+        '  st.textContent="stan w schowku ("+Math.round(text.length/1024)+" kB JSON)";'
+        ' }catch(e){st.textContent="błąd: "+e;}btn.disabled=false;}'
+        'async function makeSnapshot(btn){const st=document.getElementById("dbgstatus");'
+        ' btn.disabled=true;st.textContent="zapisuję zrzut…";'
+        ' try{const r=await fetch("/api/work/debug/snapshot",{method:"POST",'
+        '  headers:{"Content-Type":"application/json"},body:"{}"});const d=await r.json();'
+        '  st.textContent=d.ok?("zrzut: "+d.path+" ("+Math.round((d.bytes||0)/1024)+" kB) — debug://host/snapshot/query/list"):("błąd: "+(d.error||"?"));'
+        ' }catch(e){st.textContent="błąd: "+e;}btn.disabled=false;}'
         '</script>'
         '</body></html>'
     )

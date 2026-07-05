@@ -74,3 +74,15 @@ def test_failed_gate_renders_retry_button():
         {"uri": "b://fail", "desc": "d", "approve": {"cmd": "y"}, "lastExit": 1}],
         "counts": {"now": 0, "next": 0, "done": 0, "blocked": 1}})
     assert "Retry →" in html and "last attempt failed (exit 1)" in html
+
+
+def test_debug_state_and_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setenv("URIRUN_DEBUG_DIR", str(tmp_path / "dbg"))
+    from urirun_connector_view import debug as dbg
+    st = dbg.state_full()
+    assert st["ok"] and st["state"]["schema"] == "debug/state.v1"
+    assert {"host", "work", "runs", "errors", "nodes"} <= set(st["state"])
+    snap = dbg.snapshot_create(label="Test Ticket!")
+    assert snap["ok"] and snap["path"].endswith(".json") and "test-ticket" in snap["path"].lower()
+    lst = dbg.snapshot_list()
+    assert lst["ok"] and lst["snapshots"][0]["path"] == snap["path"]
