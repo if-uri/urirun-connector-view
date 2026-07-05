@@ -74,6 +74,13 @@ border-radius:8px;font:11.5px/1.45 var(--mono);color:var(--dim);max-height:300px
 border-radius:7px;padding:6px 11px;cursor:pointer;letter-spacing:.02em}
 .dbg:hover{color:var(--ink);border-color:var(--accent)}
 .dbg-status{font:11px var(--mono);color:var(--faint);word-break:break-all}
+.cont{border-radius:12px;padding:14px 18px;margin:14px 0 4px;border:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.cont-big{font:800 18px var(--mono);letter-spacing:.04em}
+.cont-sub{font:12px var(--mono);color:var(--dim)}
+.cont-action{font:12px var(--mono);color:var(--faint);margin-top:4px;word-break:break-all}
+.cont-ok{background:var(--done-bg);border-color:var(--done)}.cont-ok .cont-big{color:var(--done)}
+.cont-risk{background:var(--block-bg);border-color:var(--block)}.cont-risk .cont-big{color:var(--block)}
+.cont-stopped{background:rgba(192,69,58,.14);border-color:#c0453a}.cont-stopped .cont-big{color:#c0453a}
 .koru-live{color:var(--done);font-weight:700}.koru-dead{color:var(--block);font-weight:700}
 .koru-last{font:11px var(--mono);color:var(--faint);margin:2px 14px 8px;word-break:break-all}
 .tk{display:grid;grid-template-columns:auto auto 1fr auto;gap:9px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:12.5px}
@@ -145,6 +152,10 @@ def render_html(state: dict) -> str:
         '<button class="dbg" onclick="copyState(this)">Kopiuj stan (JSON)</button>'
         '<button class="dbg" onclick="makeSnapshot(this)">Zrzut debug → ticket</button>'
         '<span class="dbg-status" id="dbgstatus"></span></div>'
+        '<div id="continuity" class="cont cont-unknown">'
+        '<span class="cont-big" id="contbig">CONTINUITY: …</span>'
+        '<span class="cont-sub" id="contsub"></span>'
+        '<div class="cont-action" id="contaction"></div></div>'
         '<section class="lane run runs-lane" id="queue" hidden><h2><span class="dot"></span>'
         'Autonomia (koru) — <span id="korustate">…</span><span class="count" id="qcount">0</span></h2>'
         '<div class="koru-last" id="korulast"></div><div id="ticketlist"></div></section>'
@@ -203,6 +214,22 @@ def render_html(state: dict) -> str:
         ' else clearTimeout(loadRuns._t),loadRuns._t=setTimeout(loadRuns,10000);'
         '}catch(e){clearTimeout(loadRuns._t);loadRuns._t=setTimeout(loadRuns,10000);}}'
         'loadRuns();'
+        'async function loadStatus(){try{'
+        ' const r=await fetch("/api/work/status");const d=await r.json();'
+        ' const box=document.getElementById("continuity");const c=d.continuity||"?";'
+        ' box.className="cont "+(c==="OK"?"cont-ok":c==="STOPPED"?"cont-stopped":"cont-risk");'
+        ' const k=d.koru||{};const t=d.tickets||{};'
+        ' document.getElementById("contbig").textContent="CONTINUITY: "+c;'
+        ' const seen=k.last_seen_seconds;'
+        ' document.getElementById("contsub").textContent='
+        '  (k.running?"koru RUNNING":"koru STOPPED")'
+        '  +(seen!=null?" · heartbeat "+seen+"s ago":"")'
+        '  +" · open "+(t.open||0)+" · in-progress "+(t.in_progress||0)+" · blocked "+(t.blocked||0)+" · done "+(t.done||0)'
+        '  +(d.current?(" · now "+d.current.id):(d.next&&d.next[0]?(" · next "+d.next[0].id):""));'
+        ' document.getElementById("contaction").textContent=d.suggested_action?("→ "+d.suggested_action):"";'
+        ' clearTimeout(loadStatus._t);loadStatus._t=setTimeout(loadStatus,5000);'
+        '}catch(e){clearTimeout(loadStatus._t);loadStatus._t=setTimeout(loadStatus,10000);}}'
+        'loadStatus();'
         'async function loadQueue(){try{'
         ' const r=await fetch("/api/work/queue");const d=await r.json();'
         ' const sec=document.getElementById("queue");sec.hidden=false;'
