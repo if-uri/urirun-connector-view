@@ -123,5 +123,96 @@ def snapshot_list(limit: int = 20) -> dict[str, Any]:
         return urirun.fail(str(exc), connector=CONNECTOR_ID, action="debug-snapshots")
 
 
+# --- mesh reporting: encrypted debug reports for users who can't run the app --------
+# send: snapshot → PLAINTEXT copy in the local outbox (the host/agent reads it to file
+# ticket://) → Fernet-encrypted blob POSTed over TLS to the mesh relay. pull: the host
+# lists/downloads reports by client IP from the last day, then DELETES the mesh session
+# (pull-then-delete: nothing lingers; a new report starts a new session).
+_MESH_URL_ENV = "URIRUN_DEBUG_MESH_URL"
+_MESH_DEFAULT = "https://mesh.ifuri.com/api/debug"
+
+
+def _mesh_url() -> str:
+    return os.environ.get(_MESH_URL_ENV) or _MESH_DEFAULT
+
+
+def _report_key() -> bytes:
+    """Fernet key for report payloads: URIRUN_DEBUG_KEY, else generated once locally."""
+    env = os.environ.get("URIRUN_DEBUG_KEY")
+    if env:
+        return env.encode()
+    kf = _debug_dir() / "report.key"
+    if not kf.exists():
+        from cryptography.fernet import Fernet
+        kf.write_bytes(Fernet.generate_key())
+        kf.chmod(0o600)
+    return kf.read_bytes()
+
+
+def _mesh_post(path: str, payload: dict) -> dict:
+    from urllib.request import Request, urlopen
+    req = Request(_mesh_url() + path, data=json.dumps(payload).encode("utf-8"),
+                  headers={"Content-Type": "application/json"})
+    with urlopen(req, timeout=15) as resp:  # noqa: S310 - operator-configured TLS relay
+        return json.loads(resp.read().decode("utf-8"))
+
+
+@conn.handler("report/command/send", isolated=False,
+              meta={"label": "Encrypt a debug snapshot and send to the mesh relay (plaintext copy stays in the local outbox)"})
+def report_send(repo: str = "", label: str = "", contact: str = "") -> dict[str, Any]:
+    """For a user whose app won't start: dump state, keep a local plaintext copy in the
+    outbox (exactly what the host will see — the source for ticket://), encrypt (Fernet)
+    and ship over TLS. Unreachable mesh → status 'queued'; nothing is lost or sent twice."""
+    try:
+        from cryptography.fernet import Fernet
+        report = {"schema": "debug/report.v1", "label": label, "contact": contact,
+                  "state": full_state(repo)}
+        body = json.dumps(report, ensure_ascii=False, default=str)
+        rid = time.strftime("%Y%m%dT%H%M%S") + "-" + (("".join(c for c in label if c.isalnum())[:24]) or "report")
+        outbox = _debug_dir() / "outbox"
+        outbox.mkdir(exist_ok=True)
+        (outbox / f"{rid}.json").write_text(body, encoding="utf-8")  # host-side copy
+        cipher = Fernet(_report_key()).encrypt(body.encode("utf-8")).decode("ascii")
+        try:
+            ack = _mesh_post("/report", {"reportId": rid, "payload": cipher})
+            status = "sent" if ack.get("ok") else f"mesh rejected: {ack.get('error')}"
+        except Exception as exc:  # noqa: BLE001 - an offline user is the POINT of this route
+            status = f"queued (mesh unreachable: {exc})"
+        return urirun.ok(connector=CONNECTOR_ID, action="debug-report-send", reportId=rid,
+                         status=status, localCopy=str(outbox / f"{rid}.json"), encrypted=True)
+    except Exception as exc:  # noqa: BLE001
+        return urirun.fail(str(exc), connector=CONNECTOR_ID, action="debug-report-send")
+
+
+@conn.handler("report/query/pull", isolated=False,
+              meta={"label": "Host: pull encrypted reports for a client IP (last day), then DELETE the mesh session"})
+def report_pull(ip: str = "", hours: int = 24) -> dict[str, Any]:
+    """Host-side retrieval: fetch reports the mesh holds for ``ip`` within ``hours``,
+    decrypt with the shared key into the local outbox — then delete the mesh session,
+    so the next report starts a fresh one (pull-then-delete)."""
+    if not ip:
+        return urirun.fail("ip is required", connector=CONNECTOR_ID, action="debug-report-pull")
+    try:
+        from cryptography.fernet import Fernet
+        got = _mesh_post("/pull", {"ip": ip, "hours": int(hours)})
+        if not got.get("ok"):
+            return urirun.fail(got.get("error") or "mesh pull failed",
+                               connector=CONNECTOR_ID, action="debug-report-pull")
+        f = Fernet(_report_key())
+        outbox = _debug_dir() / "outbox"
+        outbox.mkdir(exist_ok=True)
+        saved = []
+        for rep in got.get("reports") or []:
+            body = f.decrypt(rep["payload"].encode("ascii")).decode("utf-8")
+            p = outbox / f"pulled-{rep.get('reportId', 'x')}.json"
+            p.write_text(body, encoding="utf-8")
+            saved.append(str(p))
+        _mesh_post("/session/delete", {"ip": ip})
+        return urirun.ok(connector=CONNECTOR_ID, action="debug-report-pull",
+                         pulled=len(saved), saved=saved, sessionDeleted=True)
+    except Exception as exc:  # noqa: BLE001
+        return urirun.fail(str(exc), connector=CONNECTOR_ID, action="debug-report-pull")
+
+
 def urirun_bindings() -> dict[str, Any]:
     return conn.bindings()
