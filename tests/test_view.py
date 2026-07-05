@@ -4,7 +4,7 @@ import json
 from urirun_connector_view import CONNECTOR_ID, urirun_bindings, work_render, work_status
 from urirun_connector_view.render import render_html
 
-ROUTES = {"view://host/work/query/status", "view://host/work/query/render"}
+ROUTES = {"view://host/work/query/status", "view://host/work/query/render", "view://host/work/plan/command/refresh"}
 
 def test_bindings():
     b = urirun_bindings()["bindings"]
@@ -31,3 +31,22 @@ def test_escaping_prevents_injection():
     html = render_html({"next":[{"uri":"x","desc":"<script>alert(1)</script>"}],
                         "counts":{"next":1}})
     assert "<script>alert(1)</script>" not in html and "&lt;script&gt;" in html
+
+
+def test_nxdo_plan_maps_to_work_plan_and_renders():
+    from urirun_connector_view.plan_adapter import work_plan_from_nxdo, next_from_nxdo
+    from urirun_connector_view.render import render_html
+    nxdo = {"project_name": "if-uri", "summary": "ship the release chain", "model_used": "qwen",
+            "tasks": [
+                {"number": 1, "title": "Publish dep chain", "description": "contract → flow → urirun",
+                 "priority": "HIGH", "task_type": "CHORE"},
+                {"number": 2, "title": "Fix persist-across-restart", "priority": "MEDIUM", "task_type": "BUG"},
+            ]}
+    nxt = next_from_nxdo(nxdo)
+    assert nxt[0]["id"] == "T-1" and nxt[0]["uri"] == "task://chore/command/do"
+    assert "priority HIGH" in nxt[0]["meta"] and "Publish dep chain" in nxt[0]["desc"]
+    wp = work_plan_from_nxdo(nxdo, blocked=[{"uri":"release://urirun","desc":"dep-health"}])
+    assert wp["schema"] == "control/work-plan.v1" and len(wp["next"]) == 2 and len(wp["blocked"]) == 1
+    html = render_html({"now":[], "next":wp["next"], "done":[], "blocked":wp["blocked"],
+                        "counts":{"now":0,"next":2,"done":0,"blocked":1}})
+    assert "Publish dep chain" in html and "task://chore/command/do" in html

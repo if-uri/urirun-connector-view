@@ -99,6 +99,28 @@ def work_render(repo: str = "", done_limit: int = 8) -> dict[str, Any]:
     return _ok(action="view-render", contentType="text/html", html=html, bytes=len(html))
 
 
+@conn.handler("work/plan/command/refresh", isolated=True,
+              meta={"label": "Persist a new work plan (from nxdo) so the view shows the live NEXT lane"})
+def plan_refresh(nxdo_plan: dict | None = None, now: list | None = None,
+                 blocked: list | None = None) -> dict[str, Any]:
+    """The seam the autonomous loop writes to: nxdo generates the plan (LLM, elsewhere), pipes
+    its TaskPlan JSON here, and this maps it to work-plan.v1 and persists it (URIRUN_WORK_PLAN).
+    NOW/BLOCKED come from the live loop (koru's running task, release gates). Mutating → isolated."""
+    if not nxdo_plan:
+        return _fail("nxdo_plan is required (an nxdo TaskPlan JSON)", "view-plan-refresh")
+    try:
+        from urirun_connector_view.plan_adapter import work_plan_from_nxdo
+    except ImportError:
+        from plan_adapter import work_plan_from_nxdo  # type: ignore  # flat-module deploy
+    try:
+        plan = work_plan_from_nxdo(nxdo_plan, now=now, blocked=blocked)
+        _plan_path().write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        return _fail(str(exc), "view-plan-refresh")
+    return _ok(action="view-plan-refresh", persisted=str(_plan_path()),
+               next_count=len(plan["next"]))
+
+
 def urirun_bindings() -> dict[str, Any]:
     return conn.bindings()
 
