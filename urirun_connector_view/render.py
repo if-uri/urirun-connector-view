@@ -90,6 +90,36 @@ border-radius:7px;padding:6px 11px;cursor:pointer;letter-spacing:.02em}
 .tst-done{color:var(--done);background:var(--done-bg)}.tst-waiting_input,.tst-blocked{color:var(--block);background:var(--block-bg)}.tst-claimed{color:var(--run);background:var(--run-bg)}
 .tk .tsrc{font-family:var(--mono);font-size:10px;color:var(--faint);white-space:nowrap}
 @media (max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.lanes{grid-template-columns:1fr}}
+.ops-lane{margin:0 0 15px}
+.op{border-top:1px solid var(--line);padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}
+.op:first-child{border-top:0}
+.op .otitle{font-weight:600;font-size:13px}
+.op .ouri{font-family:var(--mono);font-size:11px;color:var(--accent);margin-top:4px;word-break:break-all}
+.op .odesc{color:var(--dim);font-size:12.5px;margin-top:3px}
+.op .ocmd{font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:5px;word-break:break-all;white-space:pre-wrap}
+.op-btns{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.op-btns button{font:600 11.5px var(--mono);border:0;border-radius:7px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.op-confirm{color:#fff;background:var(--done)}
+.op-reject{color:var(--dim);background:var(--surface);border:1px solid var(--line)}
+.op-btns button:disabled{opacity:.5;cursor:default}
+.op-st{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;padding:3px 7px;border-radius:5px;font-weight:600;white-space:nowrap;text-align:center}
+.ost-running{color:var(--run);background:var(--run-bg);animation:pulse 1.4s ease-in-out infinite}
+.ost-done{color:var(--done);background:var(--done-bg)}.ost-failed{color:#c0453a;background:rgba(192,69,58,.14)}
+.ost-rejected{color:var(--faint);background:var(--plan-bg)}
+.ulog{padding:5px}
+.ue{display:grid;grid-template-columns:auto auto 1fr;gap:9px;align-items:baseline;padding:8px 12px;border-top:1px solid var(--line)}
+.ue:first-child{border-top:0}
+.ust{width:8px;height:8px;border-radius:50%;background:var(--faint);align-self:center}
+.ust-ok{background:var(--done)}.ust-degraded{background:var(--block)}.ust-fail{background:#c0453a}
+.ucat{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.uuri{font-family:var(--mono);font-size:11.5px;color:var(--ink);word-break:break-all}
+.unar{color:var(--dim);font-size:11.5px;margin-top:2px}
+.sh-io{background:var(--ground);border:1px solid var(--line);border-radius:8px;font:11.5px/1.5 var(--mono);color:var(--ink);padding:10px 12px;max-height:340px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:5px 10px 10px}
+.sh-form{display:flex;gap:8px;padding:0 10px 13px}
+.sh-form .prompt{font-family:var(--mono);color:var(--accent);align-self:center}
+.sh-form input{flex:1;font:12.5px var(--mono);background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
+.sh-form input:focus{outline:0;border-color:var(--accent)}
+.sh-form button{font:600 12px var(--mono);color:#fff;background:var(--accent);border:0;border-radius:7px;padding:8px 14px;cursor:pointer}
 """
 
 _LANES = [
@@ -161,10 +191,21 @@ def render_html(state: dict) -> str:
         '<section class="lane run runs-lane" id="queue" hidden><h2><span class="dot"></span>'
         'Autonomia (koru) — <span id="korustate">…</span><span class="count" id="qcount">0</span></h2>'
         '<div class="koru-last" id="korulast"></div><div id="ticketlist"></div></section>'
+        '<section class="lane plan ops-lane" id="ops" hidden><h2><span class="dot"></span>'
+        'Operacje do zatwierdzenia<span class="count" id="opcount">0</span></h2>'
+        '<div id="oplist"></div></section>'
         f'<section class="tiles">{tiles}</section>'
         '<section class="lane run runs-lane" id="runs" hidden><h2><span class="dot"></span>'
         'Runs — approved processes<span class="count" id="runcount">0</span></h2>'
         '<div id="runlist"></div></section>'
+        '<section class="lane run runs-lane" id="urilog" hidden><h2><span class="dot"></span>'
+        'Logi URI — co robi urirun<span class="count" id="ulogcount">0</span></h2>'
+        '<div class="ulog" id="uloglist"></div></section>'
+        '<section class="lane runs-lane" id="shell"><h2><span class="dot"></span>Konsola shell</h2>'
+        '<pre class="sh-io" id="shout">urirun operator shell — polecenie uruchamiane w katalogu projektu. Enter startuje.\n</pre>'
+        '<form class="sh-form" id="shform"><span class="prompt">$</span>'
+        '<input id="shcmd" placeholder="git status  ·  curl -s ...:8765/health  ·  ps aux | grep koru" '
+        'autocomplete="off" spellcheck="false"><button type="submit">Uruchom</button></form></section>'
         f'<div class="lanes">{lanes}</div>'
         '<div class="foot">one URL · any browser · served by the urirun dashboard at '
         'view://work/query/render · regenerated each cycle</div>'
@@ -284,6 +325,67 @@ def render_html(state: dict) -> str:
         '  headers:{"Content-Type":"application/json"},body:"{}"});const d=await r.json();'
         '  st.textContent=d.ok?("zrzut: "+d.path+" ("+Math.round((d.bytes||0)/1024)+" kB) — debug://host/snapshot/query/list"):("błąd: "+(d.error||"?"));'
         ' }catch(e){st.textContent="błąd: "+e;}btn.disabled=false;}'
+        # ---- Operacje do zatwierdzenia (confirm queue) ----
+        'function opRow(o){const row=document.createElement("div");row.className="op";'
+        ' const main=document.createElement("div");'
+        ' const t=document.createElement("div");t.className="otitle";t.textContent=o.title||o.uri||o.id;main.append(t);'
+        ' if(o.uri){const u=document.createElement("div");u.className="ouri";u.textContent=o.uri;main.append(u);}'
+        ' if(o.desc){const d=document.createElement("div");d.className="odesc";d.textContent=o.desc;main.append(d);}'
+        ' if(o.cmd){const c=document.createElement("div");c.className="ocmd";c.textContent="$ "+o.cmd;main.append(c);}'
+        ' const side=document.createElement("div");side.className="op-btns";'
+        ' if(o.status==="pending"){'
+        '  const ok=document.createElement("button");ok.className="op-confirm";ok.textContent="Zatwierdź ▶";'
+        '  ok.onclick=()=>opAction(o.id,"confirm",row);'
+        '  const no=document.createElement("button");no.className="op-reject";no.textContent="Odrzuć";'
+        '  no.onclick=()=>opAction(o.id,"reject",row);side.append(ok,no);'
+        ' }else{const st=document.createElement("span");st.className="op-st ost-"+o.status;'
+        '  st.textContent=o.status;side.append(st);}'
+        ' row.append(main,side);return row;}'
+        'async function opAction(id,action,row){row.querySelectorAll("button").forEach(b=>b.disabled=true);'
+        ' try{await fetch("/api/work/ops/"+action,{method:"POST",'
+        '  headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});'
+        '  loadOps();if(action==="confirm")loadRuns();'
+        ' }catch(e){row.querySelectorAll("button").forEach(b=>b.disabled=false);}}'
+        'async function loadOps(){try{'
+        ' const r=await fetch("/api/work/ops");const d=await r.json();const ops=d.ops||[];'
+        ' const sec=document.getElementById("ops");sec.hidden=ops.length===0;'
+        ' document.getElementById("opcount").textContent=ops.filter(o=>o.status==="pending").length;'
+        ' document.getElementById("oplist").replaceChildren(...ops.map(opRow));'
+        ' clearTimeout(loadOps._t);loadOps._t=setTimeout(loadOps,4000);'
+        '}catch(e){clearTimeout(loadOps._t);loadOps._t=setTimeout(loadOps,10000);}}'
+        'loadOps();'
+        # ---- Logi URI (what urirun is running) ----
+        'function ustClass(s){if(s==="degraded")return"ust-degraded";'
+        ' if(s==="fail"||s==="failed"||s==="error")return"ust-fail";'
+        ' if(s==="ok"||s==="known-good"||s==="done")return"ust-ok";return"";}'
+        'async function loadUriLog(){try{'
+        ' const r=await fetch("/api/work/uri-log");const d=await r.json();const ev=d.events||[];'
+        ' const sec=document.getElementById("urilog");sec.hidden=ev.length===0;'
+        ' document.getElementById("ulogcount").textContent=ev.length;'
+        ' document.getElementById("uloglist").replaceChildren(...ev.map(e=>{'
+        '  const row=document.createElement("div");row.className="ue";'
+        '  const dot=document.createElement("span");dot.className="ust "+ustClass(e.status);'
+        '  const cat=document.createElement("span");cat.className="ucat";cat.textContent=e.category||"";'
+        '  const box=document.createElement("div");'
+        '  const u=document.createElement("div");u.className="uuri";u.textContent=e.uri||"";box.append(u);'
+        '  if(e.narration){const n=document.createElement("div");n.className="unar";n.textContent=e.narration;box.append(n);}'
+        '  row.append(dot,cat,box);return row;}));'
+        ' clearTimeout(loadUriLog._t);loadUriLog._t=setTimeout(loadUriLog,3500);'
+        '}catch(e){clearTimeout(loadUriLog._t);loadUriLog._t=setTimeout(loadUriLog,10000);}}'
+        'loadUriLog();'
+        # ---- Konsola shell ----
+        'const shout=document.getElementById("shout");'
+        'document.getElementById("shform").addEventListener("submit",async function(ev){'
+        ' ev.preventDefault();const inp=document.getElementById("shcmd");const cmd=inp.value.trim();'
+        ' if(!cmd)return;shout.textContent+="$ "+cmd+"\\n";inp.value="";shout.scrollTop=shout.scrollHeight;'
+        ' try{const r=await fetch("/api/work/shell",{method:"POST",'
+        '  headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd})});const d=await r.json();'
+        '  if(d.ok){shout.textContent+=(d.out||"");'
+        '   if(d.out&&!d.out.endsWith("\\n"))shout.textContent+="\\n";'
+        '   shout.textContent+="[exit "+d.exit+(d.truncated?" · output obcięty":"")+"]\\n\\n";}'
+        '  else{shout.textContent+="[błąd] "+(d.error||"?")+"\\n\\n";}'
+        ' }catch(e){shout.textContent+="[błąd] "+e+"\\n\\n";}'
+        ' shout.scrollTop=shout.scrollHeight;});'
         '</script>'
         '</body></html>'
     )
