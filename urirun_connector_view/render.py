@@ -83,7 +83,14 @@ border-radius:7px;padding:6px 11px;cursor:pointer;letter-spacing:.02em}
 .cont-stopped{background:rgba(192,69,58,.14);border-color:#c0453a}.cont-stopped .cont-big{color:#c0453a}
 .koru-live{color:var(--done);font-weight:700}.koru-dead{color:var(--block);font-weight:700}
 .koru-last{font:11px var(--mono);color:var(--faint);margin:2px 14px 8px;word-break:break-all}
-.tk{display:grid;grid-template-columns:auto auto 1fr auto;gap:9px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:12.5px}
+.tk{display:grid;grid-template-columns:auto auto 1fr auto auto;gap:9px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:12.5px}
+.tk-act{display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.tkbtn{font:600 10px var(--mono);color:var(--dim);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px;cursor:pointer;white-space:nowrap}
+.tkbtn:hover{color:var(--accent);border-color:var(--accent)}
+.tkbtn.primary{color:#fff;background:var(--block);border-color:var(--block)}
+.tk-note{font:11px var(--mono);background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:3px 6px;width:150px}
+.tk-when{font-family:var(--mono);font-size:9.5px;color:var(--faint);white-space:nowrap}
+.op-time{font-family:var(--mono);font-size:9.5px;color:var(--faint);text-align:center;margin-top:4px}
 .tk .tid{font-family:var(--mono);font-size:11px;color:var(--dim)}
 .tst{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:5px;white-space:nowrap;font-weight:700}
 .tst-open{color:var(--plan);background:var(--plan-bg)}.tst-in_progress{color:var(--run);background:var(--run-bg);animation:pulse 1.4s ease-in-out infinite}
@@ -289,6 +296,29 @@ def render_html(state: dict) -> str:
         '  s.textContent=d.ok?(d.already_running?"koru już działa":"koru uruchomiony — pętla wznowiona"):("błąd: "+(d.error||"?"));'
         '  loadStatus();'
         ' }catch(e){s.textContent="błąd: "+e;}btn.disabled=false;}'
+        # ---- czas względny (obsługuje epoch-sekundy i ISO) + akcje ticketów ----
+        'function fmtTime(v){if(!v)return"";let ms;'
+        ' if(typeof v==="number")ms=v<1e12?v*1000:v;'
+        ' else{const d=Date.parse(v);if(isNaN(d))return"";ms=d;}'
+        ' const s=Math.max(0,(Date.now()-ms)/1000);'
+        ' if(s<90)return Math.round(s)+"s temu";if(s<5400)return Math.round(s/60)+"m temu";'
+        ' if(s<172800)return Math.round(s/3600)+"h temu";return new Date(ms).toLocaleString();}'
+        'function mkTkBtn(label,fn,primary){const b=document.createElement("button");'
+        ' b.className="tkbtn"+(primary?" primary":"");b.textContent=label;b.onclick=fn;return b;}'
+        'async function ticketAct(id,action,note){const s=document.getElementById("dbgstatus");'
+        ' if(s)s.textContent=id+": "+(action||"notatka")+"…";'
+        ' try{const r=await fetch("/api/work/ticket",{method:"POST",'
+        '   headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action,note:note||""})});'
+        '  const d=await r.json();'
+        '  if(s)s.textContent=d.ok?(id+" · "+(action||"notatka")+" ✓ ("+new Date().toLocaleTimeString()+")")'
+        '    :(id+" błąd: "+(d.error||"?"));'
+        '  loadQueue();loadStatus();'
+        ' }catch(e){if(s)s.textContent=id+" błąd: "+e;}}'
+        'function ticketNoteInline(id,act){act.innerHTML="";'
+        ' const i=document.createElement("input");i.className="tk-note";i.placeholder="notatka…";'
+        ' const ok=mkTkBtn("Zapisz",()=>{if(i.value.trim())ticketAct(id,"note",i.value.trim());});'
+        ' i.addEventListener("keydown",e=>{if(e.key==="Enter"&&i.value.trim())ticketAct(id,"note",i.value.trim());});'
+        ' act.append(i,ok);i.focus();}'
         'async function loadQueue(){try{'
         ' const r=await fetch("/api/work/queue");const d=await r.json();'
         ' const sec=document.getElementById("queue");sec.hidden=false;'
@@ -304,8 +334,17 @@ def render_html(state: dict) -> str:
         '  const id=document.createElement("span");id.className="tid";id.textContent=t.id||"";'
         '  const stt=document.createElement("span");stt.className="tst tst-"+(t.status||"open");stt.textContent=(t.status||"").replace("_"," ");'
         '  const nm=document.createElement("span");nm.textContent=t.name||"";'
-        '  const src=document.createElement("span");src.className="tsrc";src.textContent=t.source||"";'
-        '  row.append(id,stt,nm,src);return row;}));'
+        '  const meta=document.createElement("span");meta.className="tsrc";'
+        '   const wh=document.createElement("span");wh.className="tk-when";'
+        '   wh.textContent=t.updated?("zmiana "+fmtTime(t.updated)):"";'
+        '   meta.append(wh,document.createTextNode(t.source?(" · "+t.source):""));'
+        '  const act=document.createElement("span");act.className="tk-act";'
+        '   const bl=(t.status==="blocked"||t.status==="waiting_input");'
+        '   const wip=(t.status==="in_progress"||t.status==="claimed");'
+        '   if(bl){act.append(mkTkBtn("Odblokuj ▶",()=>ticketAct(t.id,"unblock"),true));}'
+        '   if(wip){act.append(mkTkBtn("Gotowe",()=>ticketAct(t.id,"done")));}'
+        '   if(bl||wip||t.status==="open"){act.append(mkTkBtn("Notatka",()=>ticketNoteInline(t.id,act)));}'
+        '  row.append(id,stt,nm,meta,act);return row;}));'
         ' clearTimeout(loadQueue._t);loadQueue._t=setTimeout(loadQueue,5000);'
         '}catch(e){clearTimeout(loadQueue._t);loadQueue._t=setTimeout(loadQueue,10000);}}'
         'loadQueue();'
@@ -366,6 +405,9 @@ def render_html(state: dict) -> str:
         '  no.onclick=()=>opAction(o.id,"reject",row);side.append(ok,no);'
         ' }else{const st=document.createElement("span");st.className="op-st ost-"+o.status;'
         '  st.textContent=o.status;side.append(st);}'
+        ' const tm=document.createElement("div");tm.className="op-time";'
+        '  tm.textContent=(o.status==="pending"?"dodano ":"zmiana ")+fmtTime(o.updated||o.created);'
+        '  side.append(tm);'
         ' row.append(main,side);return row;}'
         'async function opAction(id,action,row){row.querySelectorAll("button").forEach(b=>b.disabled=true);'
         ' try{await fetch("/api/work/ops/"+action,{method:"POST",'
@@ -403,7 +445,8 @@ def render_html(state: dict) -> str:
         'const shout=document.getElementById("shout");'
         'document.getElementById("shform").addEventListener("submit",async function(ev){'
         ' ev.preventDefault();const inp=document.getElementById("shcmd");const cmd=inp.value.trim();'
-        ' if(!cmd)return;shout.textContent+="$ "+cmd+"\\n";inp.value="";shout.scrollTop=shout.scrollHeight;'
+        ' if(!cmd)return;shout.textContent+="["+new Date().toLocaleTimeString()+"] $ "+cmd+"\\n";'
+        ' inp.value="";shout.scrollTop=shout.scrollHeight;'
         ' try{const r=await fetch("/api/work/shell",{method:"POST",'
         '  headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd})});const d=await r.json();'
         '  if(d.ok){shout.textContent+=(d.out||"");'
