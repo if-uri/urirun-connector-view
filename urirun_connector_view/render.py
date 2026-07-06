@@ -120,6 +120,9 @@ border-radius:7px;padding:6px 11px;cursor:pointer;letter-spacing:.02em}
 .sh-form input{flex:1;font:12.5px var(--mono);background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
 .sh-form input:focus{outline:0;border-color:var(--accent)}
 .sh-form button{font:600 12px var(--mono);color:#fff;background:var(--accent);border:0;border-radius:7px;padding:8px 14px;cursor:pointer}
+.copybtn{font:600 9.5px var(--mono);letter-spacing:.05em;color:var(--dim);background:transparent;
+border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer;margin-left:8px}
+.copybtn:hover{color:var(--accent);border-color:var(--accent)}.copybtn:disabled{opacity:.6;cursor:default}
 """
 
 _LANES = [
@@ -179,6 +182,7 @@ def render_html(state: dict) -> str:
         f'<p class="lede">Live state of the background loop ({gen} → koru → goal). Each row is a URI '
         'process; nothing runs that this view can\'t show.</p>'
         '<div class="dbg-row">'
+        '<button class="dbg" onclick="copyPanel(this)">Kopiuj cały panel (JSON)</button>'
         '<button class="dbg" onclick="copyState(this)">Kopiuj stan (JSON)</button>'
         '<button class="dbg" onclick="makeSnapshot(this)">Zrzut debug → ticket</button>'
         '<span class="dbg-status" id="dbgstatus"></span></div>'
@@ -189,17 +193,21 @@ def render_html(state: dict) -> str:
         '<button class="dbg" id="korubtn" onclick="continueKoru(this)" style="margin-top:8px;align-self:flex-start">▶ Kontynuuj koru</button>'
         '<span class="dbg-status" id="korubtnstatus"></span></div>'
         '<section class="lane run runs-lane" id="queue" hidden><h2><span class="dot"></span>'
-        'Autonomia (koru) — <span id="korustate">…</span><span class="count" id="qcount">0</span></h2>'
+        'Autonomia (koru) — <span id="korustate">…</span><span class="count" id="qcount">0</span>'
+        '<button class="copybtn" onclick="copyEndpoint(\'/api/work/queue\',\'\',this)">JSON</button></h2>'
         '<div class="koru-last" id="korulast"></div><div id="ticketlist"></div></section>'
         '<section class="lane plan ops-lane" id="ops" hidden><h2><span class="dot"></span>'
-        'Operacje do zatwierdzenia<span class="count" id="opcount">0</span></h2>'
+        'Operacje do zatwierdzenia<span class="count" id="opcount">0</span>'
+        '<button class="copybtn" onclick="copyEndpoint(\'/api/work/ops\',\'ops\',this)">JSON</button></h2>'
         '<div id="oplist"></div></section>'
         f'<section class="tiles">{tiles}</section>'
         '<section class="lane run runs-lane" id="runs" hidden><h2><span class="dot"></span>'
-        'Runs — approved processes<span class="count" id="runcount">0</span></h2>'
+        'Runs — approved processes<span class="count" id="runcount">0</span>'
+        '<button class="copybtn" onclick="copyEndpoint(\'/api/work/runs\',\'runs\',this)">JSON</button></h2>'
         '<div id="runlist"></div></section>'
         '<section class="lane run runs-lane" id="urilog" hidden><h2><span class="dot"></span>'
-        'Logi URI — co robi urirun<span class="count" id="ulogcount">0</span></h2>'
+        'Logi URI — co robi urirun<span class="count" id="ulogcount">0</span>'
+        '<button class="copybtn" onclick="copyEndpoint(\'/api/work/uri-log\',\'events\',this)">JSON</button></h2>'
         '<div class="ulog" id="uloglist"></div></section>'
         '<section class="lane runs-lane" id="shell"><h2><span class="dot"></span>Konsola shell</h2>'
         '<pre class="sh-io" id="shout">urirun operator shell — polecenie uruchamiane w katalogu projektu. Enter startuje.\n</pre>'
@@ -325,6 +333,24 @@ def render_html(state: dict) -> str:
         '  headers:{"Content-Type":"application/json"},body:"{}"});const d=await r.json();'
         '  st.textContent=d.ok?("zrzut: "+d.path+" ("+Math.round((d.bytes||0)/1024)+" kB) — debug://host/snapshot/query/list"):("błąd: "+(d.error||"?"));'
         ' }catch(e){st.textContent="błąd: "+e;}btn.disabled=false;}'
+        # ---- Kopiowanie do JSON: pojedyncza sekcja i cały panel ----
+        'async function copyEndpoint(url,key,btn){const old=btn.textContent;btn.disabled=true;btn.textContent="…";'
+        ' try{const d=await(await fetch(url)).json();const obj=(key&&d[key]!==undefined)?d[key]:d;'
+        '  const ok=await copyToClipboard(JSON.stringify(obj,null,1));btn.textContent=ok?"✓ JSON":"ręcznie";'
+        ' }catch(e){btn.textContent="błąd";}'
+        ' setTimeout(()=>{btn.textContent=old;btn.disabled=false;},1900);}'
+        'async function copyPanel(btn){const old=btn.textContent;btn.disabled=true;btn.textContent="pobieram…";'
+        ' try{const[st,q,ops,runs,ulog]=await Promise.all(['
+        '   fetch("/api/work/status").then(r=>r.json()),'
+        '   fetch("/api/work/queue").then(r=>r.json()),'
+        '   fetch("/api/work/ops").then(r=>r.json()),'
+        '   fetch("/api/work/runs").then(r=>r.json()),'
+        '   fetch("/api/work/uri-log").then(r=>r.json())]);'
+        '  const panel={continuity:st,queue:q,ops:ops.ops,runs:runs.runs,uriLog:ulog.events};'
+        '  const text=JSON.stringify(panel,null,1);const ok=await copyToClipboard(text);'
+        '  btn.textContent=ok?("✓ panel w schowku ("+Math.round(text.length/1024)+" kB)"):"skopiuj ręcznie";'
+        ' }catch(e){btn.textContent="błąd: "+e;}'
+        ' setTimeout(()=>{btn.textContent=old;btn.disabled=false;},2600);}'
         # ---- Operacje do zatwierdzenia (confirm queue) ----
         'function opRow(o){const row=document.createElement("div");row.className="op";'
         ' const main=document.createElement("div");'
