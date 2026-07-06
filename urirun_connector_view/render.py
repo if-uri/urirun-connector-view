@@ -112,12 +112,16 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .kty-KORUAUTONOMOUS{color:var(--plan);background:var(--plan-bg)}
 .kty-DECISION{color:var(--block);background:var(--block-bg)}
 .kty-QUEUE{color:var(--run);background:var(--run-bg)}
+.kty-CTRL{color:var(--block);background:var(--block-bg)}
 .kty-INFO,.kty-LOG{color:var(--faint);background:var(--surface)}
 .ktx{color:var(--dim);word-break:break-all}.ktx.cmd{color:var(--done)}
 .klog-filter{display:flex;gap:5px;flex-wrap:wrap;padding:0 12px 6px}
 .klf{font:600 9px var(--mono);letter-spacing:.04em;color:var(--dim);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:3px 8px;cursor:pointer}
 .klf.on{color:var(--accent);border-color:var(--accent)}
 .krow.loop{background:rgba(192,69,58,.09)}.krow.loop .kcount{color:#fff;background:#c0453a}
+.klogstatus{font:600 10px var(--mono);letter-spacing:0;text-transform:none;color:var(--faint);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:2px 7px;white-space:nowrap}
+.klogstatus.live{color:var(--done);border-color:var(--done);background:var(--done-bg)}
+.klogstatus.stale,.klogstatus.stopped,.klogstatus.missing,.klogstatus.unavailable{color:var(--block);border-color:var(--block);background:var(--block-bg)}
 .wd{border-radius:12px;padding:12px 16px;margin:14px 0 4px;border:1px solid #c0453a;background:rgba(192,69,58,.1);display:none}
 .wd.on{display:block}
 .wd h3{margin:0 0 8px;font:800 13px var(--mono);color:#c0453a;letter-spacing:.03em}
@@ -310,7 +314,8 @@ def render_html(state: dict) -> str:
         '<button class="loop-run" onclick="runLoopCycle(this)">▶ Uruchom cykl</button></h3>'
         '<div id="loop-list"></div><span class="loop-st" id="loop-st"></span></div>'
         '<section class="lane run runs-lane" id="korulog" hidden><h2><span class="dot"></span>'
-        'Na żywo — koru (realne komendy URI)<span class="count" id="klogcount">0</span>'
+        'Na żywo — koru (realne komendy URI)<span class="klogstatus" id="klogstatus"></span>'
+        '<span class="count" id="klogcount">0</span>'
         '<button class="copybtn" onclick="copyEndpoint(\'/api/work/koru-log\',\'lines\',this)">JSON</button></h2>'
         '<div class="klog-filter">'
         '<button class="klf on" data-f="all" onclick="koruToggle(\'all\',this)">wszystko</button>'
@@ -754,6 +759,17 @@ def render_html(state: dict) -> str:
         # ---- Na żywo: realny log koru (komendy URI, decyzje) ----
         'let koruLines=[];const koruTypes=new Set();let koruCmdOnly=false,koruLoopOnly=false;'
         'const KORU_LOOP=5;'  # ×N ≥ 5 = zapętlone (czerwone)
+        'function koruAge(s){if(s==null)return "?";if(s<120)return Math.round(s)+"s";'
+        ' if(s<7200)return Math.floor(s/60)+"min";return (s/3600).toFixed(1)+"h";}'
+        'function koruSrc(p){return p?String(p).split("/").pop():"brak logu";}'
+        'function renderKoruStatus(d){const el=document.getElementById("klogstatus");if(!el)return;'
+        ' const st=(d&&d.status)||"unavailable",ctrl=(d&&d.controller)||"brak kontrolera",src=koruSrc(d&&d.log);'
+        ' el.className="klogstatus "+st;'
+        ' if(d&&d.live)el.textContent="live · "+src;'
+        ' else if(st==="missing")el.textContent="brak logu · "+ctrl;'
+        ' else if(d&&d.stale)el.textContent="stare "+koruAge(d.source_age_seconds)+" · "+ctrl;'
+        ' else el.textContent=st+" · "+ctrl;'
+        ' el.title="source="+(d&&d.log||"")+"; mtime="+(d&&d.source_mtime_local||"")+"; server="+(d&&d.server_time||"");}'
         'function koruRow(l){const r=document.createElement("div");r.className="krow"+(l.count>=KORU_LOOP?" loop":"");'
         ' const t=document.createElement("span");t.className="kt";t.textContent=l.last||l.time||"";'
         ' const ty=document.createElement("span");ty.className="kty kty-"+(l.type||"LOG");ty.textContent=(l.type||"LOG").slice(0,4);'
@@ -780,8 +796,9 @@ def render_html(state: dict) -> str:
         ' renderKoruRows();}'
         'async function loadKoruLog(){try{'
         ' const d=await(await fetch("/api/work/koru-log?tail=200")).json();'
+        ' renderKoruStatus(d);'
         ' koruLines=(d&&d.lines)||[];'
-        ' document.getElementById("korulog").hidden=koruLines.length===0;renderKoruRows();'
+        ' document.getElementById("korulog").hidden=koruLines.length===0&&!((d&&d.status));renderKoruRows();'
         ' clearTimeout(loadKoruLog._t);loadKoruLog._t=setTimeout(loadKoruLog,2500);'
         '}catch(e){clearTimeout(loadKoruLog._t);loadKoruLog._t=setTimeout(loadKoruLog,6000);}}'
         'loadKoruLog();'
