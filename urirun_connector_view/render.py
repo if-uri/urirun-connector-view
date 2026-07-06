@@ -103,6 +103,21 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .nodechip::before{content:"@"}
 .schedchip{font-family:var(--mono);font-size:8.5px;color:var(--block);background:var(--block-bg);border-radius:4px;padding:2px 6px}
 .schedchip::before{content:"⏱ "}
+.klog{background:var(--ground);border:1px solid var(--line);border-radius:8px;margin:5px 12px 12px;max-height:340px;overflow:auto;font:11px/1.55 var(--mono)}
+.krow{display:grid;grid-template-columns:auto auto 1fr auto;gap:8px;padding:2px 11px;align-items:baseline}
+.kcount{font-size:9px;font-weight:700;color:var(--block);background:var(--block-bg);border-radius:4px;padding:1px 6px;white-space:nowrap}
+.kt{color:var(--faint);white-space:nowrap}
+.kty{font-size:8px;letter-spacing:.04em;padding:1px 5px;border-radius:4px;white-space:nowrap}
+.kty-OBS{color:var(--accent);background:rgba(75,179,166,.12)}
+.kty-KORUAUTONOMOUS{color:var(--plan);background:var(--plan-bg)}
+.kty-DECISION{color:var(--block);background:var(--block-bg)}
+.kty-QUEUE{color:var(--run);background:var(--run-bg)}
+.kty-INFO,.kty-LOG{color:var(--faint);background:var(--surface)}
+.ktx{color:var(--dim);word-break:break-all}.ktx.cmd{color:var(--done)}
+.klog-filter{display:flex;gap:5px;flex-wrap:wrap;padding:0 12px 6px}
+.klf{font:600 9px var(--mono);letter-spacing:.04em;color:var(--dim);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:3px 8px;cursor:pointer}
+.klf.on{color:var(--accent);border-color:var(--accent)}
+.krow.loop{background:rgba(192,69,58,.09)}.krow.loop .kcount{color:#fff;background:#c0453a}
 .tk-sub{padding:0 14px 9px 14px;font-family:var(--mono);font-size:10.5px;color:var(--faint);cursor:pointer}
 .tk-sub:hover{color:var(--accent)}.tk-sub b{color:var(--dim);font-weight:400}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 16px;overflow:auto}
@@ -240,6 +255,10 @@ def render_html(state: dict) -> str:
         '<div class="cont-action" id="contaction"></div>'
         '<button class="dbg" id="korubtn" onclick="continueKoru(this)" style="margin-top:8px;align-self:flex-start">▶ Kontynuuj koru</button>'
         '<span class="dbg-status" id="korubtnstatus"></span></div>'
+        '<section class="lane run runs-lane" id="korulog" hidden><h2><span class="dot"></span>'
+        'Na żywo — koru (realne komendy URI)<span class="count" id="klogcount">0</span>'
+        '<button class="copybtn" onclick="copyEndpoint(\'/api/work/koru-log\',\'lines\',this)">JSON</button></h2>'
+        '<div class="klog" id="kloglist"></div></section>'
         '<section class="lane run runs-lane" id="queue" hidden><h2><span class="dot"></span>'
         'Autonomia (koru) — <span id="korustate">…</span><span class="count" id="qcount">0</span>'
         '<button class="copybtn" onclick="copyEndpoint(\'/api/work/queue\',\'\',this)">JSON</button></h2>'
@@ -392,7 +411,9 @@ def render_html(state: dict) -> str:
         '  const bl=(t.status==="blocked"||t.status==="waiting_input");'
         '  const wip=(t.status==="in_progress"||t.status==="claimed");'
         '  if(bl)act.append(mkTkBtn("Odblokuj ▶",()=>ticketAct(t.id,"unblock"),true));'
-        '  if(wip)act.append(mkTkBtn("Gotowe",()=>ticketAct(t.id,"done")));'
+        '  if(t.status==="open")act.append(mkTkBtn("▶ Start",()=>ticketAct(t.id,"start"),true));'
+        '  if(wip){act.append(mkTkBtn("Gotowe",()=>ticketAct(t.id,"done")));'
+        '   act.append(mkTkBtn("Wstrzymaj",()=>ticketAct(t.id,"block")));}'
         '  if(bl||wip||t.status==="open")act.append(mkTkBtn("Notatka",()=>ticketNoteInline(t.id,act)));'
         '  if(t.editable)act.append(mkTkBtn("Edytuj",()=>openTkModal(t,true)));'
         ' row.append(id,stt,main,meta,act);wrap.append(row);'
@@ -569,6 +590,27 @@ def render_html(state: dict) -> str:
         '  else{shout.textContent+="[błąd] "+(d.error||"?")+"\\n\\n";}'
         ' }catch(e){shout.textContent+="[błąd] "+e+"\\n\\n";}'
         ' shout.scrollTop=shout.scrollHeight;});'
+        # ---- Na żywo: realny log koru (komendy URI, decyzje) ----
+        'async function loadKoruLog(){try{'
+        ' const d=await(await fetch("/api/work/koru-log?tail=120")).json();'
+        ' const lines=(d&&d.lines)||[];const sec=document.getElementById("korulog");'
+        ' sec.hidden=lines.length===0;document.getElementById("klogcount").textContent=lines.length;'
+        ' const box=document.getElementById("kloglist");'
+        ' const atBottom=box.scrollTop+box.clientHeight>=box.scrollHeight-40;'
+        ' box.replaceChildren(...lines.map(l=>{const r=document.createElement("div");r.className="krow";'
+        '  const t=document.createElement("span");t.className="kt";t.textContent=l.last||l.time||"";'
+        '  const ty=document.createElement("span");ty.className="kty kty-"+(l.type||"LOG");'
+        '   ty.textContent=(l.type||"LOG").slice(0,4);'
+        '  const tx=document.createElement("span");tx.className="ktx"+(String(l.text||"").includes("$ ")?" cmd":"");'
+        '   tx.textContent=l.text||"";'
+        '  const cn=document.createElement("span");'
+        '   if(l.count>1){cn.className="kcount";cn.textContent="×"+l.count;'
+        '    cn.title="pierwszy "+(l.first||"?")+", ostatni "+(l.last||"?");}'
+        '  r.append(t,ty,tx,cn);return r;}));'
+        ' if(atBottom)box.scrollTop=box.scrollHeight;'
+        ' clearTimeout(loadKoruLog._t);loadKoruLog._t=setTimeout(loadKoruLog,2500);'
+        '}catch(e){clearTimeout(loadKoruLog._t);loadKoruLog._t=setTimeout(loadKoruLog,6000);}}'
+        'loadKoruLog();'
         # ---- Harmonogram: kalendarz nadchodzących uruchomień + edytowalny cron ----
         'async function loadCron(){try{'
         ' const d=await(await fetch("/api/work/cron")).json();'
