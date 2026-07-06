@@ -128,6 +128,26 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .wd-rc{font-size:11.5px;color:var(--dim);margin-top:3px}
 .wd-fix{font:600 11px var(--mono);color:#fff;background:#c0453a;border:0;border-radius:7px;padding:7px 12px;cursor:pointer;white-space:nowrap}
 .wd-fix:disabled{opacity:.5}
+.gaps{border-radius:12px;padding:12px 16px;margin:10px 0 4px;border:1px solid var(--block);background:var(--block-bg);display:none}
+.gaps.on{display:block}
+.gaps h3{margin:0 0 8px;font:800 13px var(--mono);color:var(--block);letter-spacing:.03em}
+.gap-sys{font-family:var(--mono);font-size:11.5px;color:var(--ink);padding:2px 0}.gap-sys b{color:var(--block)}
+.gap-item{display:grid;grid-template-columns:auto auto 1fr;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line);font-size:11.5px}
+.gap-item:first-of-type{border-top:0}.gap-id{font-family:var(--mono);color:var(--ink);white-space:nowrap}
+.gap-rdy{font:700 8.5px var(--mono);text-transform:uppercase;padding:2px 6px;border-radius:4px;white-space:nowrap}
+.gap-rdy.no{color:#fff;background:var(--block)}.gap-rdy.yes{color:#fff;background:var(--done)}
+.gap-next{color:var(--dim)}
+.loop{border-radius:12px;padding:12px 16px;margin:10px 0 4px;border:1px solid var(--accent);background:rgba(75,179,166,.09);display:none}
+.loop.on{display:block}
+.loop h3{margin:0 0 8px;font:800 13px var(--mono);color:var(--accent);letter-spacing:.03em;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.loop-run{font:600 11px var(--mono);color:#fff;background:var(--accent);border:0;border-radius:7px;padding:6px 12px;cursor:pointer;margin-left:auto}
+.loop-run:disabled{opacity:.5}
+.loop-auto{font:11px var(--mono);color:var(--dim);display:flex;align-items:center;gap:4px;cursor:pointer}
+.loop-item{display:grid;grid-template-columns:auto auto 1fr;gap:10px;align-items:baseline;padding:4px 0;border-top:1px solid var(--line);font-size:11.5px}
+.loop-item:first-of-type{border-top:0}
+.loop-act{font:700 8.5px var(--mono);text-transform:uppercase;padding:2px 6px;border-radius:4px;white-space:nowrap}
+.loop-act.safe{color:#fff;background:var(--done)}.loop-act.repo-change{color:#fff;background:#c0453a}.loop-act.report{color:var(--dim);background:var(--surface)}
+.loop-why{color:var(--dim)}.loop-st{font:11px var(--mono);color:var(--faint);margin-top:6px;display:block}
 .tk-sub{padding:0 14px 9px 14px;font-family:var(--mono);font-size:10.5px;color:var(--faint);cursor:pointer}
 .tk-sub:hover{color:var(--accent)}.tk-sub b{color:var(--dim);font-weight:400}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 16px;overflow:auto}
@@ -267,6 +287,12 @@ def render_html(state: dict) -> str:
         '<span class="dbg-status" id="korubtnstatus"></span></div>'
         '<div class="wd" id="watchdog"><h3>🛡 Watchdog — wykryte zapętlenia</h3>'
         '<div id="wd-list"></div><span class="dbg-status" id="wd-status"></span></div>'
+        '<div class="gaps" id="gaps"><h3>🔍 Luki — czego brakuje do autonomii</h3>'
+        '<div id="gaps-sys"></div><div id="gaps-list"></div></div>'
+        '<div class="loop" id="loop"><h3>🔄 Pętla korekcyjna — plan autonomicznej reakcji'
+        '<label class="loop-auto"><input type="checkbox" id="loop-auto"> auto-agent (zmienia repo)</label>'
+        '<button class="loop-run" onclick="runLoopCycle(this)">▶ Uruchom cykl</button></h3>'
+        '<div id="loop-list"></div><span class="loop-st" id="loop-st"></span></div>'
         '<section class="lane run runs-lane" id="korulog" hidden><h2><span class="dot"></span>'
         'Na żywo — koru (realne komendy URI)<span class="count" id="klogcount">0</span>'
         '<button class="copybtn" onclick="copyEndpoint(\'/api/work/koru-log\',\'lines\',this)">JSON</button></h2>'
@@ -656,6 +682,46 @@ def render_html(state: dict) -> str:
         '   headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"run-ticket",id})})).json();'
         '  st.textContent=r.ok?(id+" → agent "+(r.agent||"")+" wykonuje realnie (patrz Runs) ✓"):("błąd: "+(r.error||"?"));'
         '  loadRuns();}catch(e){st.textContent="błąd: "+e;btn.disabled=false;}}'
+        # ---- Luki (gap://): czego brakuje do autonomii, per-ticket + systemowo ----
+        'async function loadGaps(){try{'
+        ' const d=await(await fetch("/api/work/gaps")).json();'
+        ' const box=document.getElementById("gaps");const rows=(d&&d.tickets)||[];'
+        ' box.classList.toggle("on",rows.length>0||((d.systemic||[]).length>0));'
+        ' const sys=document.getElementById("gaps-sys");sys.textContent="";'
+        ' (d.systemic||[]).forEach(s=>{const p=document.createElement("div");p.className="gap-sys";'
+        '  const b=document.createElement("b");b.textContent="• ";p.append(b,document.createTextNode(s));sys.append(p);});'
+        ' const list=document.getElementById("gaps-list");list.textContent="";'
+        ' rows.forEach(r=>{const row=document.createElement("div");row.className="gap-item";'
+        '  const id=document.createElement("span");id.className="gap-id";id.textContent=r.id;'
+        '  const rdy=document.createElement("span");rdy.className="gap-rdy "+(r.ready?"yes":"no");'
+        '   rdy.textContent=r.ready?"gotowy":"luka";'
+        '  const nx=document.createElement("span");nx.className="gap-next";'
+        '   nx.textContent=r.next_action+((r.missing&&r.missing.length)?("  ["+r.missing.join(", ")+"]"):"");'
+        '  row.append(id,rdy,nx);list.append(row);});'
+        ' clearTimeout(loadGaps._t);loadGaps._t=setTimeout(loadGaps,12000);'
+        '}catch(e){clearTimeout(loadGaps._t);loadGaps._t=setTimeout(loadGaps,20000);}}'
+        'loadGaps();'
+        # ---- Pętla korekcyjna (loop://): plan + uruchom cykl autonomicznie ----
+        'async function loadLoop(){try{'
+        ' const d=await(await fetch("/api/work/loop")).json();'
+        ' const box=document.getElementById("loop");const acts=(d&&d.actions)||[];'
+        ' box.classList.toggle("on",acts.length>0);'
+        ' const list=document.getElementById("loop-list");list.textContent="";'
+        ' acts.forEach(a=>{const row=document.createElement("div");row.className="loop-item";'
+        '  const id=document.createElement("span");id.className="gap-id";id.textContent=a.ticket;'
+        '  const act=document.createElement("span");act.className="loop-act "+a.risk;act.textContent=a.action;'
+        '  const why=document.createElement("span");why.className="loop-why";why.textContent=a.reason;'
+        '  row.append(id,act,why);list.append(row);});'
+        ' clearTimeout(loadLoop._t);loadLoop._t=setTimeout(loadLoop,12000);'
+        '}catch(e){clearTimeout(loadLoop._t);loadLoop._t=setTimeout(loadLoop,20000);}}'
+        'loadLoop();'
+        'async function runLoopCycle(btn){const st=document.getElementById("loop-st");btn.disabled=true;'
+        ' const auto=document.getElementById("loop-auto").checked;'
+        ' st.textContent="uruchamiam cykl"+(auto?" (auto-agent — zmienia repo)":" (safe)")+"…";'
+        ' try{const r=await(await fetch("/api/work/loop",{method:"POST",'
+        '   headers:{"Content-Type":"application/json"},body:JSON.stringify({apply:true,auto_agent:auto})})).json();'
+        '  st.textContent=r.ok?("cykl: "+(r.did||0)+"/"+(r.total||0)+" akcji zastosowanych ✓ ("+new Date().toLocaleTimeString()+")"):("błąd: "+(r.error||"?"));'
+        '  loadLoop();loadWatchdog();loadQueue();loadGaps();}catch(e){st.textContent="błąd: "+e;}btn.disabled=false;}'
         # ---- Na żywo: realny log koru (komendy URI, decyzje) ----
         'let koruLines=[];const koruTypes=new Set();let koruCmdOnly=false,koruLoopOnly=false;'
         'const KORU_LOOP=5;'  # ×N ≥ 5 = zapętlone (czerwone)
