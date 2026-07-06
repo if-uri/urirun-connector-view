@@ -101,6 +101,8 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .llmtag{font-family:var(--mono);font-size:8.5px;letter-spacing:.03em;color:var(--plan);background:var(--plan-bg);border-radius:4px;padding:2px 6px}
 .nodechip{font-family:var(--mono);font-size:8.5px;color:var(--accent);background:rgba(75,179,166,.12);border-radius:4px;padding:2px 6px}
 .nodechip::before{content:"@"}
+.schedchip{font-family:var(--mono);font-size:8.5px;color:var(--block);background:var(--block-bg);border-radius:4px;padding:2px 6px}
+.schedchip::before{content:"⏱ "}
 .tk-sub{padding:0 14px 9px 14px;font-family:var(--mono);font-size:10.5px;color:var(--faint);cursor:pointer}
 .tk-sub:hover{color:var(--accent)}.tk-sub b{color:var(--dim);font-weight:400}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 16px;overflow:auto}
@@ -118,6 +120,18 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .edit-save{margin-top:6px;font:600 12px var(--mono);color:#fff;background:var(--done);border:0;border-radius:7px;padding:8px 14px;cursor:pointer}
 .modal-status{font-family:var(--mono);font-size:11px;color:var(--faint);margin-left:10px}
 .edit-hint{font-family:var(--mono);font-size:10px;color:var(--faint);margin:10px 0 2px}
+.cron-cal{display:flex;gap:8px;overflow-x:auto;padding:9px 12px}
+.cal-day{min-width:132px;background:var(--ground);border:1px solid var(--line);border-radius:8px;padding:8px 9px}
+.cal-day h4{margin:0 0 5px;font:600 10px var(--mono);color:var(--dim);letter-spacing:.05em}
+.cal-ev{font-family:var(--mono);font-size:10.5px;color:var(--ink);padding:3px 0;border-top:1px solid var(--line)}
+.cal-ev:first-of-type{border-top:0}.cal-ev .ct{color:var(--accent)}
+.cron-row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:7px 12px;border-top:1px solid var(--line);font-family:var(--mono);font-size:11px}
+.cron-row .csch{color:var(--block);white-space:nowrap}.cron-row .ccmd{color:var(--dim);word-break:break-all}
+.cron-add{display:flex;gap:6px;flex-wrap:wrap;padding:11px 12px;align-items:center}
+.cron-add input{font:11.5px var(--mono);background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
+.cron-add input:focus{outline:0;border-color:var(--accent)}
+.cron-add .csi{flex:0 0 160px}.cron-add .cci{flex:1;min-width:200px}
+.cron-add button{font:600 11.5px var(--mono);color:#fff;background:var(--accent);border:0;border-radius:6px;padding:7px 13px;cursor:pointer}
 .tk .tid{font-family:var(--mono);font-size:11px;color:var(--dim)}
 .tst{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:5px;white-space:nowrap;font-weight:700}
 .tst-open{color:var(--plan);background:var(--plan-bg)}.tst-in_progress{color:var(--run);background:var(--run-bg);animation:pulse 1.4s ease-in-out infinite}
@@ -248,6 +262,17 @@ def render_html(state: dict) -> str:
         '<form class="sh-form" id="shform"><span class="prompt">$</span>'
         '<input id="shcmd" placeholder="git status  ·  curl -s ...:8765/health  ·  ps aux | grep koru" '
         'autocomplete="off" spellcheck="false"><button type="submit">Uruchom</button></form></section>'
+        '<section class="lane runs-lane" id="cron" hidden><h2><span class="dot"></span>'
+        'Harmonogram — kalendarz i cron<span class="count" id="croncount">0</span>'
+        '<button class="copybtn" onclick="cronExport(\'ics\',\'rrule\')">.ics</button>'
+        '<button class="copybtn" onclick="cronExport(\'ics\',\'events\')">.ics zdarzenia</button>'
+        '<button class="copybtn" onclick="cronExport(\'gcsv\',\'\')">Google CSV</button></h2>'
+        '<div id="cron-cal"></div><div id="cron-list"></div>'
+        '<div class="cron-add"><input class="csi" id="cron-sch" placeholder="codziennie 08:00  /  0 8 * * *">'
+        '<input class="cci" id="cron-cmd" placeholder="polecenie, np. venv/bin/python examples/ifuri-033-email-spam/run_local.py">'
+        '<input id="cron-lbl" placeholder="etykieta">'
+        '<button onclick="cronAdd()">Dodaj wpis</button>'
+        '<span class="modal-status" id="cron-status"></span></div></section>'
         f'<div class="lanes">{lanes}</div>'
         '<div class="foot">one URL · any browser · served by the urirun dashboard at '
         'view://work/query/render · regenerated each cycle</div>'
@@ -359,6 +384,7 @@ def render_html(state: dict) -> str:
         '  const nm=document.createElement("span");nm.className="tk-name";nm.textContent=t.name||"";main.append(nm);'
         '  (t.llm||[]).forEach(x=>{const l=document.createElement("span");l.className="llmtag";l.textContent=x;main.append(l);});'
         '  if(t.node){const nd=document.createElement("span");nd.className="nodechip";nd.textContent=t.node;main.append(nd);}'
+        '  if(t.schedule){const sc=document.createElement("span");sc.className="schedchip";sc.textContent=t.schedule;main.append(sc);}'
         ' const meta=document.createElement("span");meta.className="tsrc";'
         '  const wh=document.createElement("span");wh.className="tk-when";wh.textContent=t.updated?("zmiana "+fmtTime(t.updated)):"";'
         '  meta.append(wh,document.createTextNode(t.source?(" · "+t.source):""));'
@@ -406,6 +432,7 @@ def render_html(state: dict) -> str:
         '  g.append(_pf("Nazwa ticketu","name",t.name),_pf("Opis (zastąpi istniejący)","description","",true),'
         '   _pf("LLM (tagi, po przecinku)","llm",(d.llm&&d.llm.length?d.llm:t.llm||[]).join(", ")),'
         '   _pf("Node / maszyna","node",d.node||t.node||""),'
+        '   _pf("Harmonogram (np. codziennie 08:00 / cron)","schedule",d.schedule||t.schedule||""),'
         '   _pf("Allow URI (po przecinku)","allow",(d.allow||[]).join(", "),true),'
         '   _pf("Deny URI (po przecinku)","deny",(d.deny||[]).join(", "),true));'
         ' body.append(g);'
@@ -413,7 +440,7 @@ def render_html(state: dict) -> str:
         ' const st=document.createElement("span");st.className="modal-status";'
         ' btn.onclick=async()=>{const payload={id:t.id};'
         '  g.querySelectorAll("[data-k]").forEach(i=>{const v=i.value.trim();'
-        '   if(i.dataset.k==="llm"||i.dataset.k==="allow"||i.dataset.k==="deny"||v)payload[i.dataset.k]=v;});'
+        '   if(["llm","allow","deny","node","schedule"].includes(i.dataset.k)||v)payload[i.dataset.k]=v;});'
         '  st.textContent="zapisuję…";btn.disabled=true;'
         '  try{const r=await(await fetch("/api/work/ticket/edit",{method:"POST",'
         '    headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})).json();'
@@ -542,6 +569,57 @@ def render_html(state: dict) -> str:
         '  else{shout.textContent+="[błąd] "+(d.error||"?")+"\\n\\n";}'
         ' }catch(e){shout.textContent+="[błąd] "+e+"\\n\\n";}'
         ' shout.scrollTop=shout.scrollHeight;});'
+        # ---- Harmonogram: kalendarz nadchodzących uruchomień + edytowalny cron ----
+        'async function loadCron(){try{'
+        ' const d=await(await fetch("/api/work/cron")).json();'
+        ' const sec=document.getElementById("cron");sec.hidden=false;'
+        ' const list=document.getElementById("cron-list");'
+        ' if(!d.ok){document.getElementById("cron-cal").textContent="";'
+        '  list.textContent="cron:// niedostępny: "+(d.error||"zainstaluj urirun-connector-cron");return;}'
+        ' const cal=d.calendar||{};const ents=d.entries||[];'
+        ' document.getElementById("croncount").textContent=ents.length;'
+        ' const cc=document.getElementById("cron-cal");cc.className="cron-cal";cc.textContent="";'
+        ' const bd=cal.byDay||{};const days=Object.keys(bd).sort();'
+        ' if(!days.length){const e=document.createElement("div");e.className="cal-day";'
+        '  e.textContent="brak nadchodzących uruchomień";cc.append(e);}'
+        ' days.forEach(dt=>{const col=document.createElement("div");col.className="cal-day";'
+        '  const h=document.createElement("h4");h.textContent=dt;col.append(h);'
+        '  bd[dt].slice(0,8).forEach(o=>{const r=document.createElement("div");r.className="cal-ev";'
+        '   const t=document.createElement("span");t.className="ct";t.textContent=o.time+" ";'
+        '   r.append(t,document.createTextNode(o.label||""));col.append(r);});cc.append(col);});'
+        ' list.textContent="";'
+        ' ents.forEach(e=>{const row=document.createElement("div");row.className="cron-row";'
+        '  const s=document.createElement("span");s.className="csch";s.textContent=e.schedule;'
+        '  const c=document.createElement("span");c.className="ccmd";c.textContent=(e.label?("["+e.label+"] "):"")+e.command;'
+        '  const a=document.createElement("span");a.className="tk-act";'
+        '  if(e.managed)a.append(mkTkBtn("Usuń",()=>cronRemove(e.id)));'
+        '  else{const g=document.createElement("span");g.className="tsrc";g.textContent="systemowy";a.append(g);}'
+        '  row.append(s,c,a);list.append(row);});'
+        ' clearTimeout(loadCron._t);loadCron._t=setTimeout(loadCron,15000);'
+        '}catch(e){clearTimeout(loadCron._t);loadCron._t=setTimeout(loadCron,20000);}}'
+        'loadCron();'
+        'async function cronAdd(){const st=document.getElementById("cron-status");'
+        ' const schedule=document.getElementById("cron-sch").value.trim();'
+        ' const command=document.getElementById("cron-cmd").value.trim();'
+        ' const label=document.getElementById("cron-lbl").value.trim();'
+        ' if(!schedule||!command){st.textContent="podaj harmonogram i polecenie";return;}'
+        ' st.textContent="dodaję…";'
+        ' try{const r=await(await fetch("/api/work/cron",{method:"POST",'
+        '   headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"add",schedule,command,label})})).json();'
+        '  st.textContent=r.ok?("dodano "+(r.cron||"")+" ✓ ("+new Date().toLocaleTimeString()+")"):("błąd: "+(r.error||"?"));'
+        '  if(r.ok){document.getElementById("cron-cmd").value="";loadCron();}}catch(e){st.textContent="błąd: "+e;}}'
+        'async function cronRemove(id){if(!id)return;'
+        ' try{await fetch("/api/work/cron",{method:"POST",headers:{"Content-Type":"application/json"},'
+        '  body:JSON.stringify({action:"remove",id})});loadCron();}catch(e){}}'
+        'async function cronExport(fmt,mode){const st=document.getElementById("cron-status");'
+        ' try{const q="/api/work/cron/export?fmt="+fmt+(mode?("&mode="+mode):"");'
+        '  const d=await(await fetch(q)).json();'
+        '  if(!d.ok){st.textContent="eksport: "+(d.error||"?");return;}'
+        '  const text=d.ics||d.csv||"";const blob=new Blob([text],{type:d.contentType||"text/plain"});'
+        '  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=d.filename||"cron-export";'
+        '  document.body.appendChild(a);a.click();a.remove();'
+        '  st.textContent="pobrano "+(d.filename||"")+" ("+(d.events!=null?d.events+" zdarzeń":Math.round((d.bytes||0))+" B")+")";'
+        ' }catch(e){st.textContent="błąd eksportu: "+e;}}'
         '</script>'
         '</body></html>'
     )
