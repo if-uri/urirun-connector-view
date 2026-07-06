@@ -91,6 +91,9 @@ border-radius:7px;padding:6px 11px;cursor:pointer;letter-spacing:.02em}
 .tk-note{font:11px var(--mono);background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:3px 6px;width:150px}
 .tk-when{font-family:var(--mono);font-size:9.5px;color:var(--faint);white-space:nowrap}
 .op-time{font-family:var(--mono);font-size:9.5px;color:var(--faint);text-align:center;margin-top:4px}
+.op-llm{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.03em;color:var(--plan);
+background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
+.op-llm::before{content:"LLM: "}
 .tk .tid{font-family:var(--mono);font-size:11px;color:var(--dim)}
 .tst{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:5px;white-space:nowrap;font-weight:700}
 .tst-open{color:var(--plan);background:var(--plan-bg)}.tst-in_progress{color:var(--run);background:var(--run-bg);animation:pulse 1.4s ease-in-out infinite}
@@ -397,6 +400,7 @@ def render_html(state: dict) -> str:
         ' if(o.uri){const u=document.createElement("div");u.className="ouri";u.textContent=o.uri;main.append(u);}'
         ' if(o.desc){const d=document.createElement("div");d.className="odesc";d.textContent=o.desc;main.append(d);}'
         ' if(o.cmd){const c=document.createElement("div");c.className="ocmd";c.textContent="$ "+o.cmd;main.append(c);}'
+        ' if(o.llm){const lm=document.createElement("div");lm.className="op-llm";lm.textContent=o.llm;main.append(lm);}'
         ' const side=document.createElement("div");side.className="op-btns";'
         ' if(o.status==="pending"){'
         '  const ok=document.createElement("button");ok.className="op-confirm";ok.textContent="Zatwierdź ▶";'
