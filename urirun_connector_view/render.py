@@ -118,6 +118,16 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .klf{font:600 9px var(--mono);letter-spacing:.04em;color:var(--dim);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:3px 8px;cursor:pointer}
 .klf.on{color:var(--accent);border-color:var(--accent)}
 .krow.loop{background:rgba(192,69,58,.09)}.krow.loop .kcount{color:#fff;background:#c0453a}
+.wd{border-radius:12px;padding:12px 16px;margin:14px 0 4px;border:1px solid #c0453a;background:rgba(192,69,58,.1);display:none}
+.wd.on{display:block}
+.wd h3{margin:0 0 8px;font:800 13px var(--mono);color:#c0453a;letter-spacing:.03em}
+.wd-item{display:grid;grid-template-columns:auto 1fr auto;gap:11px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.wd-item:first-of-type{border-top:0}
+.wd-id{font-family:var(--mono);font-size:12px;color:var(--ink);white-space:nowrap}
+.wd-cat{font:700 9px var(--mono);text-transform:uppercase;padding:2px 7px;border-radius:4px;color:#fff;background:#c0453a}
+.wd-rc{font-size:11.5px;color:var(--dim);margin-top:3px}
+.wd-fix{font:600 11px var(--mono);color:#fff;background:#c0453a;border:0;border-radius:7px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.wd-fix:disabled{opacity:.5}
 .tk-sub{padding:0 14px 9px 14px;font-family:var(--mono);font-size:10.5px;color:var(--faint);cursor:pointer}
 .tk-sub:hover{color:var(--accent)}.tk-sub b{color:var(--dim);font-weight:400}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 16px;overflow:auto}
@@ -255,6 +265,8 @@ def render_html(state: dict) -> str:
         '<div class="cont-action" id="contaction"></div>'
         '<button class="dbg" id="korubtn" onclick="continueKoru(this)" style="margin-top:8px;align-self:flex-start">▶ Kontynuuj koru</button>'
         '<span class="dbg-status" id="korubtnstatus"></span></div>'
+        '<div class="wd" id="watchdog"><h3>🛡 Watchdog — wykryte zapętlenia</h3>'
+        '<div id="wd-list"></div><span class="dbg-status" id="wd-status"></span></div>'
         '<section class="lane run runs-lane" id="korulog" hidden><h2><span class="dot"></span>'
         'Na żywo — koru (realne komendy URI)<span class="count" id="klogcount">0</span>'
         '<button class="copybtn" onclick="copyEndpoint(\'/api/work/koru-log\',\'lines\',this)">JSON</button></h2>'
@@ -599,6 +611,32 @@ def render_html(state: dict) -> str:
         '  else{shout.textContent+="[błąd] "+(d.error||"?")+"\\n\\n";}'
         ' }catch(e){shout.textContent+="[błąd] "+e+"\\n\\n";}'
         ' shout.scrollTop=shout.scrollHeight;});'
+        # ---- Watchdog: zapętlenia + rootcause + przerwij pętlę ----
+        'async function loadWatchdog(){try{'
+        ' const d=await(await fetch("/api/work/watchdog")).json();'
+        ' const box=document.getElementById("watchdog");const stuck=(d&&d.stuck)||[];'
+        ' box.classList.toggle("on",stuck.length>0);'
+        ' const list=document.getElementById("wd-list");list.textContent="";'
+        ' stuck.forEach(t=>{const row=document.createElement("div");row.className="wd-item";'
+        '  const id=document.createElement("span");id.className="wd-id";id.textContent=t.id;'
+        '  const mid=document.createElement("div");'
+        '   const cat=document.createElement("span");cat.className="wd-cat";cat.textContent=t.category;'
+        '   const rc=document.createElement("div");rc.className="wd-rc";'
+        '    rc.textContent=t.rootcause+" → "+t.action+(t.streak?("  (streak "+t.streak+", drive_failed "+t.drive_failed+")"):"");'
+        '   mid.append(cat,rc);'
+        '  const btn=document.createElement("button");btn.className="wd-fix";btn.textContent="Przerwij pętlę ▸";'
+        '   btn.onclick=()=>wdUnstick(t.id,btn);'
+        '  row.append(id,mid,btn);list.append(row);});'
+        ' clearTimeout(loadWatchdog._t);loadWatchdog._t=setTimeout(loadWatchdog,8000);'
+        '}catch(e){clearTimeout(loadWatchdog._t);loadWatchdog._t=setTimeout(loadWatchdog,15000);}}'
+        'loadWatchdog();'
+        'async function wdUnstick(id,btn){const st=document.getElementById("wd-status");'
+        ' btn.disabled=true;st.textContent=id+": przerywam pętlę…";'
+        ' try{const r=await(await fetch("/api/work/watchdog",{method:"POST",'
+        '   headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"unstick",id})})).json();'
+        '  if(r.ok){st.textContent=id+" → blocked, eskalowano do operatora ✓ ("+new Date().toLocaleTimeString()+")";'
+        '   loadWatchdog();loadQueue();}else{st.textContent="błąd: "+(r.error||"?");btn.disabled=false;}'
+        ' }catch(e){st.textContent="błąd: "+e;btn.disabled=false;}}'
         # ---- Na żywo: realny log koru (komendy URI, decyzje) ----
         'let koruLines=[];const koruTypes=new Set();let koruCmdOnly=false,koruLoopOnly=false;'
         'const KORU_LOOP=5;'  # ×N ≥ 5 = zapętlone (czerwone)
