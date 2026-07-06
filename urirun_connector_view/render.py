@@ -830,6 +830,9 @@ def render_html(state: dict) -> str:
         '}catch(e){clearTimeout(loadSignal._t);loadSignal._t=setTimeout(loadSignal,20000);}}'
         'loadSignal();'
         # ---- Gdzie jestem / co robię (where://) ----
+        'function whereImageSrc(url){if(!url)return"";'
+        ' if(String(url).startsWith("data:"))return url;'
+        ' const sep=String(url).includes("?")?"&":"?";return url+sep+"t="+Date.now();}'
         'async function loadWhere(){const m=document.getElementById("where-meta");try{'
         ' const d=await(await fetch("/api/work/where")).json();'
         ' const ni=d.node_identity||{};const disp=(d.display||{});'
@@ -839,7 +842,7 @@ def render_html(state: dict) -> str:
         '  +"<span>na wierzchu: <b>"+(d.foreground||"?")+"</b></span>";'
         ' const img=document.getElementById("where-img");const warn=document.getElementById("where-shotwarn");'
         ' const cap=d.capture||{};'
-        ' if(cap.url){img.src=cap.url+"&t="+Date.now();img.style.display="block";}else{img.style.display="none";}'
+        ' if(cap.url){img.src=whereImageSrc(cap.url);img.style.display="block";}else{img.style.display="none";}'
         # UCZCIWE flagowanie: capture.local===true => zrzut z HOSTA (fallback), nie z węzła
         ' if(cap.url){warn.style.display="none";}'
         '  else{warn.style.display="block";warn.textContent="⚠ brak zrzutu z węzła "+(d.node||"")+" (węzeł zwrócił ścieżkę bez bajtów)";}'

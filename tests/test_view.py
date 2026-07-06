@@ -33,6 +33,14 @@ def test_escaping_prevents_injection():
     assert "<script>alert(1)</script>" not in html and "&lt;script&gt;" in html
 
 
+def test_where_data_uri_preview_is_not_cache_busted():
+    html = render_html({"now": [], "next": [], "done": [], "blocked": [], "counts": {}})
+    assert 'function whereImageSrc(url)' in html
+    assert 'startsWith("data:"))return url' in html
+    assert 'img.src=whereImageSrc(cap.url)' in html
+    assert 'img.src=cap.url+"&t="+Date.now()' not in html
+
+
 def test_nxdo_plan_maps_to_work_plan_and_renders():
     from urirun_connector_view.plan_adapter import work_plan_from_nxdo, next_from_nxdo
     from urirun_connector_view.render import render_html
