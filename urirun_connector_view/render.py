@@ -399,7 +399,7 @@ def render_html(state: dict) -> str:
         ' if(t.procs&&t.procs.length){const sub=document.createElement("div");sub.className="tk-sub";'
         '  const names=t.procs.slice(0,3).map(p=>p.label||p.kind||p.detail||"proces");'
         '  const b=document.createElement("b");b.textContent="procesy: ";sub.append(b,document.createTextNode('
-        '   names.join(" · ")+(t.procs_total>3?" … ("+t.procs_total+")":"")));'
+        '   names.join("  │  ")+(t.procs_total>3?"  …  ("+t.procs_total+")":"")));'
         '  sub.title="Kliknij: pełna lista procesów";sub.onclick=()=>openTkModal(t,t.editable);wrap.append(sub);}'
         ' return wrap;}'
         # ---- popup ticketu: pełne procesy + edycja (LLM/tekst/node/allow-deny) ----
