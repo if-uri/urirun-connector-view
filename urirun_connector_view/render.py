@@ -213,6 +213,13 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .sh-form input{flex:1;font:12.5px var(--mono);background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
 .sh-form input:focus{outline:0;border-color:var(--accent)}
 .sh-form button{font:600 12px var(--mono);color:#fff;background:var(--accent);border:0;border-radius:7px;padding:8px 14px;cursor:pointer}
+.sig-form{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px}
+.sig-form input{font:11.5px var(--mono);background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px}
+.sig-form .sto{flex:0 0 150px}.sig-form .smsg{flex:1;min-width:200px}
+.sig-form button{font:600 11.5px var(--mono);color:#fff;background:var(--accent);border:0;border-radius:6px;padding:6px 13px;cursor:pointer}
+.sig-msg{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:baseline;padding:6px 12px;border-top:1px solid var(--line);font-size:11.5px}
+.sig-msg .sm{color:var(--ink)}.sig-msg .sto2{font-family:var(--mono);font-size:10px;color:var(--accent)}
+.sig-del{font:600 9px var(--mono);color:var(--dim);background:transparent;border:1px solid var(--line);border-radius:5px;padding:2px 7px;cursor:pointer}
 .copybtn{font:600 9.5px var(--mono);letter-spacing:.05em;color:var(--dim);background:transparent;
 border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer;margin-left:8px}
 .copybtn:hover{color:var(--accent);border-color:var(--accent)}.copybtn:disabled{opacity:.6;cursor:default}
@@ -339,6 +346,12 @@ def render_html(state: dict) -> str:
         '<input id="cron-lbl" placeholder="etykieta">'
         '<button onclick="cronAdd()">Dodaj wpis</button>'
         '<span class="modal-status" id="cron-status"></span></div></section>'
+        '<section class="lane runs-lane" id="signal" hidden><h2><span class="dot"></span>'
+        '📱 Signal — outbox<span class="count" id="sigcount">0</span></h2>'
+        '<div class="sig-form"><input class="sto" id="sig-to" placeholder="odbiorca (+48… / grupa)">'
+        '<input class="smsg" id="sig-msg" placeholder="treść wiadomości">'
+        '<button onclick="sigSend()">Wyślij ▸</button><span class="modal-status" id="sig-status"></span></div>'
+        '<div id="sig-list"></div></section>'
         f'<div class="lanes">{lanes}</div>'
         '<div class="foot">one URL · any browser · served by the urirun dashboard at '
         'view://work/query/render · regenerated each cycle</div>'
@@ -785,6 +798,30 @@ def render_html(state: dict) -> str:
         ' clearTimeout(loadCron._t);loadCron._t=setTimeout(loadCron,15000);'
         '}catch(e){clearTimeout(loadCron._t);loadCron._t=setTimeout(loadCron,20000);}}'
         'loadCron();'
+        # ---- Signal outbox (signal://) ----
+        'async function loadSignal(){try{'
+        ' const d=await(await fetch("/api/work/signal")).json();'
+        ' const msgs=(d&&d.messages)||[];const sec=document.getElementById("signal");'
+        ' sec.hidden=false;document.getElementById("sigcount").textContent=msgs.length;'
+        ' const list=document.getElementById("sig-list");list.textContent="";'
+        ' msgs.slice().reverse().forEach(m=>{const r=document.createElement("div");r.className="sig-msg";'
+        '  const t=document.createElement("span");t.className="sm";t.textContent=(m.mock?"[mock] ":"")+(m.message||"");'
+        '  const to=document.createElement("span");to.className="sto2";to.textContent=m.to||"";'
+        '  const del=document.createElement("button");del.className="sig-del";del.textContent="usuń (inverse)";'
+        '   del.onclick=()=>sigDelete(m.id);'
+        '  r.append(t,to,del);list.append(r);});'
+        ' clearTimeout(loadSignal._t);loadSignal._t=setTimeout(loadSignal,10000);'
+        '}catch(e){clearTimeout(loadSignal._t);loadSignal._t=setTimeout(loadSignal,20000);}}'
+        'loadSignal();'
+        'async function sigSend(){const st=document.getElementById("sig-status");'
+        ' const to=document.getElementById("sig-to").value.trim();const message=document.getElementById("sig-msg").value.trim();'
+        ' if(!to||!message){st.textContent="podaj odbiorcę i treść";return;}st.textContent="wysyłam…";'
+        ' try{const r=await(await fetch("/api/work/signal",{method:"POST",headers:{"Content-Type":"application/json"},'
+        '   body:JSON.stringify({action:"send",to,message})})).json();'
+        '  st.textContent=r.ok?("wysłano "+(r.mode==="mock"?"(mock)":"(signal-cli)")+" ✓ id="+(r.id||"")):("błąd: "+(r.error||"?"));'
+        '  if(r.ok){document.getElementById("sig-msg").value="";loadSignal();}}catch(e){st.textContent="błąd: "+e;}}'
+        'async function sigDelete(id){try{await fetch("/api/work/signal",{method:"POST",'
+        '  headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"delete",id})});loadSignal();}catch(e){}}'
         'async function cronAdd(){const st=document.getElementById("cron-status");'
         ' const schedule=document.getElementById("cron-sch").value.trim();'
         ' const command=document.getElementById("cron-cmd").value.trim();'
