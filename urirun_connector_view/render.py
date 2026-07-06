@@ -220,6 +220,15 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .sig-msg{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:baseline;padding:6px 12px;border-top:1px solid var(--line);font-size:11.5px}
 .sig-msg .sm{color:var(--ink)}.sig-msg .sto2{font-family:var(--mono);font-size:10px;color:var(--accent)}
 .sig-del{font:600 9px var(--mono);color:var(--dim);background:transparent;border:1px solid var(--line);border-radius:5px;padding:2px 7px;cursor:pointer}
+.where-meta{padding:8px 12px;font:11.5px var(--mono);color:var(--ink);display:flex;flex-wrap:wrap;gap:6px 16px}
+.where-meta b{color:var(--accent)}
+.where-view{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;padding:0 12px 12px}
+.where-shot{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--ground)}
+.where-shot img{display:block;width:100%;height:auto}
+.where-shotwarn{position:absolute;top:6px;left:6px;right:6px;font:600 10.5px var(--mono);padding:5px 8px;border-radius:6px;background:rgba(200,60,60,.92);color:#fff}
+.where-wins{font:11px var(--mono);color:var(--dim);max-height:340px;overflow:auto}
+.where-wins .ww{padding:4px 8px;border-bottom:1px solid var(--line)}
+.where-wins .ww.fg{color:var(--accent)}
 .copybtn{font:600 9.5px var(--mono);letter-spacing:.05em;color:var(--dim);background:transparent;
 border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer;margin-left:8px}
 .copybtn:hover{color:var(--accent);border-color:var(--accent)}.copybtn:disabled{opacity:.6;cursor:default}
@@ -346,6 +355,13 @@ def render_html(state: dict) -> str:
         '<input id="cron-lbl" placeholder="etykieta">'
         '<button onclick="cronAdd()">Dodaj wpis</button>'
         '<span class="modal-status" id="cron-status"></span></div></section>'
+        '<section class="lane runs-lane" id="where">'
+        '<h2><span class="dot"></span>📍 Gdzie jestem / co robię'
+        '<button class="copybtn" style="margin-left:auto" onclick="loadWhere()">↻ odśwież</button></h2>'
+        '<div id="where-meta" class="where-meta">ładowanie…</div>'
+        '<div class="where-view"><div class="where-shot"><img id="where-img" alt="zrzut ekranu węzła">'
+        '<div class="where-shotwarn" id="where-shotwarn"></div></div>'
+        '<div class="where-wins" id="where-wins"></div></div></section>'
         '<section class="lane runs-lane" id="signal" hidden><h2><span class="dot"></span>'
         '📱 Signal — outbox<span class="count" id="sigcount">0</span></h2>'
         '<div class="sig-form"><input class="sto" id="sig-to" placeholder="odbiorca (+48… / grupa)">'
@@ -813,6 +829,26 @@ def render_html(state: dict) -> str:
         ' clearTimeout(loadSignal._t);loadSignal._t=setTimeout(loadSignal,10000);'
         '}catch(e){clearTimeout(loadSignal._t);loadSignal._t=setTimeout(loadSignal,20000);}}'
         'loadSignal();'
+        # ---- Gdzie jestem / co robię (where://) ----
+        'async function loadWhere(){const m=document.getElementById("where-meta");try{'
+        ' const d=await(await fetch("/api/work/where")).json();'
+        ' const ni=d.node_identity||{};const disp=(d.display||{});'
+        ' m.innerHTML="<span>host (skąd steruję): <b>"+((d.host||{}).hostname||"?")+"</b></span>"'
+        '  +"<span>węzeł docelowy: <b>"+(d.node||"?")+"</b> ("+(ni.name||"?")+", "+(ni.routes||"?")+" tras)</span>"'
+        '  +"<span>ekran węzła: <b>"+(disp.width||"?")+"×"+(disp.height||"?")+"</b></span>"'
+        '  +"<span>na wierzchu: <b>"+(d.foreground||"?")+"</b></span>";'
+        ' const img=document.getElementById("where-img");const warn=document.getElementById("where-shotwarn");'
+        ' const cap=d.capture||{};'
+        ' if(cap.url){img.src=cap.url+"&t="+Date.now();img.style.display="block";}else{img.style.display="none";}'
+        # UCZCIWE flagowanie: capture.local===true => zrzut z HOSTA (fallback), nie z węzła
+        ' if(cap.url){warn.style.display="none";}'
+        '  else{warn.style.display="block";warn.textContent="⚠ brak zrzutu z węzła "+(d.node||"")+" (węzeł zwrócił ścieżkę bez bajtów)";}'
+        ' const wins=document.getElementById("where-wins");wins.textContent="";'
+        ' (d.windows||[]).forEach(w=>{const el=document.createElement("div");el.className="ww"+((w.title===d.foreground)?" fg":"");'
+        '   el.textContent="• "+(w.title||JSON.stringify(w)).slice(0,60);wins.append(el);});'
+        ' if(!(d.windows||[]).length){wins.textContent="(brak listy okien)";}'
+        '}catch(e){m.textContent="błąd: "+e;}}'
+        'loadWhere();'
         'async function sigSend(){const st=document.getElementById("sig-status");'
         ' const to=document.getElementById("sig-to").value.trim();const message=document.getElementById("sig-msg").value.trim();'
         ' if(!to||!message){st.textContent="podaj odbiorcę i treść";return;}st.textContent="wysyłam…";'
