@@ -94,6 +94,30 @@ border-radius:7px;padding:6px 11px;cursor:pointer;letter-spacing:.02em}
 .op-llm{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.03em;color:var(--plan);
 background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .op-llm::before{content:"LLM: "}
+.tk-wrap{border-top:1px solid var(--line)}.tk-wrap:first-child{border-top:0}
+.tk-wrap .tk{border-top:0}
+.tk-main{display:flex;flex-wrap:wrap;align-items:baseline;gap:7px}
+.tk-name{font-size:12.5px;color:var(--ink)}
+.llmtag{font-family:var(--mono);font-size:8.5px;letter-spacing:.03em;color:var(--plan);background:var(--plan-bg);border-radius:4px;padding:2px 6px}
+.nodechip{font-family:var(--mono);font-size:8.5px;color:var(--accent);background:rgba(75,179,166,.12);border-radius:4px;padding:2px 6px}
+.nodechip::before{content:"@"}
+.tk-sub{padding:0 14px 9px 14px;font-family:var(--mono);font-size:10.5px;color:var(--faint);cursor:pointer}
+.tk-sub:hover{color:var(--accent)}.tk-sub b{color:var(--dim);font-weight:400}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 16px;overflow:auto}
+.modal.open{display:flex}
+.modal-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;max-width:760px;width:100%;padding:20px 22px}
+.modal-card h3{margin:0 0 10px;font-family:var(--mono);font-size:15px}
+.modal-x{float:right;cursor:pointer;color:var(--faint);font-size:20px;border:0;background:0;line-height:1}
+.proc-list{margin:6px 0 14px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.proc-row{display:grid;grid-template-columns:auto auto 1fr;gap:9px;padding:6px 10px;border-top:1px solid var(--line);font-family:var(--mono);font-size:11px}
+.proc-row:first-child{border-top:0}.proc-row .pt{color:var(--faint)}.proc-row .pl{color:var(--accent);white-space:nowrap}.proc-row .pd{color:var(--dim);word-break:break-all}
+.edit-grid{display:grid;gap:9px;margin-top:6px}
+.edit-grid label{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:3px}
+.edit-grid input,.edit-grid textarea{width:100%;font:12px var(--mono);background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+.edit-grid input:focus,.edit-grid textarea:focus{outline:0;border-color:var(--accent)}
+.edit-save{margin-top:6px;font:600 12px var(--mono);color:#fff;background:var(--done);border:0;border-radius:7px;padding:8px 14px;cursor:pointer}
+.modal-status{font-family:var(--mono);font-size:11px;color:var(--faint);margin-left:10px}
+.edit-hint{font-family:var(--mono);font-size:10px;color:var(--faint);margin:10px 0 2px}
 .tk .tid{font-family:var(--mono);font-size:11px;color:var(--dim)}
 .tst{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:5px;white-space:nowrap;font-weight:700}
 .tst-open{color:var(--plan);background:var(--plan-bg)}.tst-in_progress{color:var(--run);background:var(--run-bg);animation:pulse 1.4s ease-in-out infinite}
@@ -228,6 +252,9 @@ def render_html(state: dict) -> str:
         '<div class="foot">one URL · any browser · served by the urirun dashboard at '
         'view://work/query/render · regenerated each cycle</div>'
         '</div>'
+        '<div class="modal" id="tkmodal" onclick="if(event.target===this)closeTkModal()">'
+        '<div class="modal-card"><button class="modal-x" onclick="closeTkModal()">×</button>'
+        '<div id="tkmodal-body"></div></div></div>'
         '<script>'
         'async function approve(btn){'
         ' btn.disabled=true; btn.textContent="Starting…";'
@@ -322,6 +349,77 @@ def render_html(state: dict) -> str:
         ' const ok=mkTkBtn("Zapisz",()=>{if(i.value.trim())ticketAct(id,"note",i.value.trim());});'
         ' i.addEventListener("keydown",e=>{if(e.key==="Enter"&&i.value.trim())ticketAct(id,"note",i.value.trim());});'
         ' act.append(i,ok);i.focus();}'
+        # ---- render pojedynczego ticketu: LLM tagi + node + druga linia procesów ----
+        'function renderTicket(t){const wrap=document.createElement("div");wrap.className="tk-wrap";'
+        ' const row=document.createElement("div");row.className="tk";'
+        ' const id=document.createElement("span");id.className="tid";id.textContent=t.id||"";'
+        ' const stt=document.createElement("span");stt.className="tst tst-"+(t.status||"open");'
+        '  stt.textContent=(t.status||"").replace("_"," ");'
+        ' const main=document.createElement("div");main.className="tk-main";'
+        '  const nm=document.createElement("span");nm.className="tk-name";nm.textContent=t.name||"";main.append(nm);'
+        '  (t.llm||[]).forEach(x=>{const l=document.createElement("span");l.className="llmtag";l.textContent=x;main.append(l);});'
+        '  if(t.node){const nd=document.createElement("span");nd.className="nodechip";nd.textContent=t.node;main.append(nd);}'
+        ' const meta=document.createElement("span");meta.className="tsrc";'
+        '  const wh=document.createElement("span");wh.className="tk-when";wh.textContent=t.updated?("zmiana "+fmtTime(t.updated)):"";'
+        '  meta.append(wh,document.createTextNode(t.source?(" · "+t.source):""));'
+        ' const act=document.createElement("span");act.className="tk-act";'
+        '  const bl=(t.status==="blocked"||t.status==="waiting_input");'
+        '  const wip=(t.status==="in_progress"||t.status==="claimed");'
+        '  if(bl)act.append(mkTkBtn("Odblokuj ▶",()=>ticketAct(t.id,"unblock"),true));'
+        '  if(wip)act.append(mkTkBtn("Gotowe",()=>ticketAct(t.id,"done")));'
+        '  if(bl||wip||t.status==="open")act.append(mkTkBtn("Notatka",()=>ticketNoteInline(t.id,act)));'
+        '  if(t.editable)act.append(mkTkBtn("Edytuj",()=>openTkModal(t,true)));'
+        ' row.append(id,stt,main,meta,act);wrap.append(row);'
+        ' if(t.procs&&t.procs.length){const sub=document.createElement("div");sub.className="tk-sub";'
+        '  const names=t.procs.slice(0,3).map(p=>p.label||p.kind||p.detail||"proces");'
+        '  const b=document.createElement("b");b.textContent="procesy: ";sub.append(b,document.createTextNode('
+        '   names.join(" · ")+(t.procs_total>3?" … ("+t.procs_total+")":"")));'
+        '  sub.title="Kliknij: pełna lista procesów";sub.onclick=()=>openTkModal(t,t.editable);wrap.append(sub);}'
+        ' return wrap;}'
+        # ---- popup ticketu: pełne procesy + edycja (LLM/tekst/node/allow-deny) ----
+        'function closeTkModal(){document.getElementById("tkmodal").classList.remove("open");}'
+        'async function openTkModal(t,editable){const body=document.getElementById("tkmodal-body");'
+        ' body.textContent="";const h=document.createElement("h3");h.textContent=(t.id||"")+" — ładuję…";body.append(h);'
+        ' document.getElementById("tkmodal").classList.add("open");'
+        ' try{const d=await(await fetch("/api/work/ticket/detail?id="+encodeURIComponent(t.id))).json();'
+        '  renderTkModal(t,d,editable);}catch(e){h.textContent=(t.id||"")+" — błąd: "+e;}}'
+        'function _pf(label,key,val,ta){const w=document.createElement("div");'
+        ' const l=document.createElement("label");l.textContent=label;'
+        ' const i=document.createElement(ta?"textarea":"input");i.value=val||"";i.dataset.k=key;if(ta)i.rows=2;'
+        ' w.append(l,i);return w;}'
+        'function renderTkModal(t,d,editable){const body=document.getElementById("tkmodal-body");body.textContent="";'
+        ' const h=document.createElement("h3");h.textContent=(t.id||"")+" — procesy ("+(d.process_total||0)+")";body.append(h);'
+        ' const pl=document.createElement("div");pl.className="proc-list";'
+        ' (d.processes||[]).forEach(p=>{const r=document.createElement("div");r.className="proc-row";'
+        '  const a=document.createElement("span");a.className="pt";a.textContent=p.time||"";'
+        '  const b=document.createElement("span");b.className="pl";b.textContent=p.label||p.kind||"";'
+        '  const c=document.createElement("span");c.className="pd";c.textContent=p.detail||"";'
+        '  r.append(a,b,c);pl.append(r);});'
+        ' if(!(d.processes||[]).length){const e=document.createElement("div");e.className="proc-row";'
+        '  e.textContent="(brak zarejestrowanych procesów dla tego ticketu)";pl.append(e);}'
+        ' body.append(pl);'
+        ' if(!editable){const n=document.createElement("div");n.className="edit-hint";'
+        '  n.textContent="Ticket zakończony — edycja niedostępna.";body.append(n);return;}'
+        ' const hint=document.createElement("div");hint.className="edit-hint";'
+        '  hint.textContent="Edycja (puste pole = bez zmian):";body.append(hint);'
+        ' const g=document.createElement("div");g.className="edit-grid";'
+        '  g.append(_pf("Nazwa ticketu","name",t.name),_pf("Opis (zastąpi istniejący)","description","",true),'
+        '   _pf("LLM (tagi, po przecinku)","llm",(d.llm&&d.llm.length?d.llm:t.llm||[]).join(", ")),'
+        '   _pf("Node / maszyna","node",d.node||t.node||""),'
+        '   _pf("Allow URI (po przecinku)","allow",(d.allow||[]).join(", "),true),'
+        '   _pf("Deny URI (po przecinku)","deny",(d.deny||[]).join(", "),true));'
+        ' body.append(g);'
+        ' const btn=document.createElement("button");btn.className="edit-save";btn.textContent="Zapisz zmiany";'
+        ' const st=document.createElement("span");st.className="modal-status";'
+        ' btn.onclick=async()=>{const payload={id:t.id};'
+        '  g.querySelectorAll("[data-k]").forEach(i=>{const v=i.value.trim();'
+        '   if(i.dataset.k==="llm"||i.dataset.k==="allow"||i.dataset.k==="deny"||v)payload[i.dataset.k]=v;});'
+        '  st.textContent="zapisuję…";btn.disabled=true;'
+        '  try{const r=await(await fetch("/api/work/ticket/edit",{method:"POST",'
+        '    headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})).json();'
+        '   st.textContent=r.ok?("zapisano ✓ ("+new Date().toLocaleTimeString()+")"):("błąd: "+(r.error||"?"));'
+        '   if(r.ok)loadQueue();}catch(e){st.textContent="błąd: "+e;}btn.disabled=false;};'
+        ' const bar=document.createElement("div");bar.append(btn,st);body.append(bar);}'
         'async function loadQueue(){try{'
         ' const r=await fetch("/api/work/queue");const d=await r.json();'
         ' const sec=document.getElementById("queue");sec.hidden=false;'
@@ -332,22 +430,7 @@ def render_html(state: dict) -> str:
         ' document.getElementById("qcount").textContent=d.total||0;'
         ' document.getElementById("korulast").textContent=k.last_activity||"";'
         ' const list=document.getElementById("ticketlist");'
-        ' list.replaceChildren(...(d.tickets||[]).map(t=>{'
-        '  const row=document.createElement("div");row.className="tk";'
-        '  const id=document.createElement("span");id.className="tid";id.textContent=t.id||"";'
-        '  const stt=document.createElement("span");stt.className="tst tst-"+(t.status||"open");stt.textContent=(t.status||"").replace("_"," ");'
-        '  const nm=document.createElement("span");nm.textContent=t.name||"";'
-        '  const meta=document.createElement("span");meta.className="tsrc";'
-        '   const wh=document.createElement("span");wh.className="tk-when";'
-        '   wh.textContent=t.updated?("zmiana "+fmtTime(t.updated)):"";'
-        '   meta.append(wh,document.createTextNode(t.source?(" · "+t.source):""));'
-        '  const act=document.createElement("span");act.className="tk-act";'
-        '   const bl=(t.status==="blocked"||t.status==="waiting_input");'
-        '   const wip=(t.status==="in_progress"||t.status==="claimed");'
-        '   if(bl){act.append(mkTkBtn("Odblokuj ▶",()=>ticketAct(t.id,"unblock"),true));}'
-        '   if(wip){act.append(mkTkBtn("Gotowe",()=>ticketAct(t.id,"done")));}'
-        '   if(bl||wip||t.status==="open"){act.append(mkTkBtn("Notatka",()=>ticketNoteInline(t.id,act)));}'
-        '  row.append(id,stt,nm,meta,act);return row;}));'
+        ' list.replaceChildren(...(d.tickets||[]).map(t=>renderTicket(t)));'
         ' clearTimeout(loadQueue._t);loadQueue._t=setTimeout(loadQueue,5000);'
         '}catch(e){clearTimeout(loadQueue._t);loadQueue._t=setTimeout(loadQueue,10000);}}'
         'loadQueue();'
