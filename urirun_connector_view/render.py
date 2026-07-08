@@ -141,6 +141,26 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .gap-rdy{font:700 8.5px var(--mono);text-transform:uppercase;padding:2px 6px;border-radius:4px;white-space:nowrap}
 .gap-rdy.no{color:#fff;background:var(--block)}.gap-rdy.yes{color:#fff;background:var(--done)}
 .gap-next{color:var(--dim)}
+.grants{border-radius:12px;padding:12px 16px;margin:10px 0 4px;border:1px solid var(--done);background:var(--done-bg)}
+.grants h3{margin:0 0 8px;font:800 13px var(--mono);color:var(--done);letter-spacing:.03em}
+.grants-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.grant-btn{font:600 11px var(--mono);color:#fff;background:var(--done);border:0;border-radius:7px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.grant-btn:hover{filter:brightness(1.08)}.grant-btn:disabled{opacity:.55;cursor:default}
+.grant-btn.outline{color:var(--done);background:var(--surface);border:1px solid var(--done)}
+.grant-btn.danger{color:#fff;background:#c0453a}
+.grants-count{font:600 10px var(--mono);color:var(--dim);margin-left:auto}
+.grants-path{font:10px var(--mono);color:var(--faint);margin:0 0 8px;word-break:break-all}
+.grants-empty{font:11.5px var(--mono);color:var(--dim);padding:4px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.grant-item{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:11.5px}
+.grant-item:first-of-type{border-top:0}
+.grant-key{font-family:var(--mono);font-size:12px;color:var(--ink);font-weight:600}
+.grant-meta{font-size:11px;color:var(--dim)}
+.grant-when{font-family:var(--mono);font-size:9.5px;color:var(--faint);white-space:nowrap}
+.grant-rev{font:600 10px var(--mono);color:#fff;background:#c0453a;border:0;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.grant-rev:hover{filter:brightness(1.08)}
+.grants-sub{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.grants-sub h4{margin:0 0 6px;font:700 10px var(--mono);color:var(--dim);letter-spacing:.08em;text-transform:uppercase}
+.grantchip{font-family:var(--mono);font-size:8.5px;color:var(--done);background:var(--done-bg);border:1px solid var(--done);border-radius:4px;padding:2px 6px}
 .loop{border-radius:12px;padding:12px 16px;margin:10px 0 4px;border:1px solid var(--accent);background:rgba(75,179,166,.09);display:none}
 .loop.on{display:block}
 .loop h3{margin:0 0 8px;font:800 13px var(--mono);color:var(--accent);letter-spacing:.03em;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -295,6 +315,8 @@ def render_html(state: dict) -> str:
         f'<p class="lede">Live state of the background loop ({gen} → koru → goal). Each row is a URI '
         'process; nothing runs that this view can\'t show.</p>'
         '<div class="dbg-row">'
+        '<button class="dbg" onclick="refreshAll()">↻ Odśwież panel</button>'
+        '<button class="dbg" onclick="scrollToGrants()">✓ Granty odblokowania</button>'
         '<button class="dbg" onclick="copyPanel(this)">Kopiuj cały panel (JSON)</button>'
         '<button class="dbg" onclick="copyState(this)">Kopiuj stan (JSON)</button>'
         '<button class="dbg" onclick="makeSnapshot(this)">Zrzut debug → ticket</button>'
@@ -305,6 +327,18 @@ def render_html(state: dict) -> str:
         '<div class="cont-action" id="contaction"></div>'
         '<button class="dbg" id="korubtn" onclick="continueKoru(this)" style="margin-top:8px;align-self:flex-start">▶ Kontynuuj koru</button>'
         '<span class="dbg-status" id="korubtnstatus"></span></div>'
+        '<div class="grants" id="grants"><h3>✓ Trwałe odblokowania — typy zadań auto-przepuszczane</h3>'
+        '<div class="grants-bar">'
+        '<button class="grant-btn" onclick="loadUnblocks(true)">↻ Odśwież</button>'
+        '<button class="grant-btn outline" onclick="copyLedgerPath()">📋 Ścieżka ledgera</button>'
+        '<button class="grant-btn outline" onclick="scrollToQueue()">▶ Kolejka ticketów</button>'
+        '<button class="grant-btn outline" onclick="copyEndpoint(\'/api/work/unblocks\',\'\',this)">JSON</button>'
+        '<span class="grants-count" id="grants-count"></span></div>'
+        '<div class="grants-path" id="grants-path"></div>'
+        '<div id="grants-types"></div>'
+        '<div class="grants-sub" id="grants-tickets-wrap" hidden><h4>Per ticket (legacy)</h4>'
+        '<div id="grants-tickets"></div></div>'
+        '<span class="dbg-status" id="grants-status"></span></div>'
         '<div class="wd" id="watchdog"><h3>🛡 Watchdog — wykryte zapętlenia</h3>'
         '<div id="wd-list"></div><span class="dbg-status" id="wd-status"></span></div>'
         '<div class="gaps" id="gaps"><h3>🔍 Luki — czego brakuje do autonomii</h3>'
@@ -447,6 +481,66 @@ def render_html(state: dict) -> str:
         ' clearTimeout(loadStatus._t);loadStatus._t=setTimeout(loadStatus,5000);'
         '}catch(e){clearTimeout(loadStatus._t);loadStatus._t=setTimeout(loadStatus,10000);}}'
         'loadStatus();'
+        'window._grantKeys=new Set();window._grantTickets=new Set();window._ledgerPath="";'
+        'function scrollToGrants(){document.getElementById("grants")?.scrollIntoView({behavior:"smooth",block:"start"});}'
+        'function scrollToQueue(){document.getElementById("queue")?.scrollIntoView({behavior:"smooth",block:"start"});}'
+        'function refreshAll(){loadStatus();loadQueue();loadUnblocks();loadRuns();loadOps();loadUriLog();'
+        ' loadWatchdog();loadGaps();loadLoop();loadKoruLog();}'
+        'async function copyLedgerPath(){const st=document.getElementById("grants-status");'
+        ' const p=window._ledgerPath||document.getElementById("grants-path").textContent.replace(/^plik:\\s*/,"");'
+        ' if(!p){st.textContent="brak ścieżki ledgera";return;}'
+        ' const ok=await copyToClipboard(p);st.textContent=ok?("skopiowano: "+p):("ścieżka: "+p);}'
+        'function ticketGrantHit(t){if(!t||!window._grantKeys)return null;'
+        ' if(window._grantTickets.has(t.id))return t.id;'
+        ' for(const lab of (t.labels||[])){const l=String(lab).toLowerCase();'
+        '  if(window._grantKeys.has(l))return l;'
+        '  if(l.startsWith("waiting:")){const g="wait-gate:waiting_"+l.split(":")[1];if(window._grantKeys.has(g))return g;}}'
+        ' return null;}'
+        'function grantRow(g,revokeKind){const row=document.createElement("div");row.className="grant-item";'
+        ' const key=document.createElement("span");key.className="grant-key";'
+        '  key.textContent=g.key||g.ticket||"?";'
+        ' const meta=document.createElement("span");meta.className="grant-meta";'
+        '  meta.textContent=(g.ticket?("z "+g.ticket+" · "):"")+(g.action?("akcja "+g.action+" · "):"")'
+        '   +(g.note||g.by||"");'
+        ' const when=document.createElement("span");when.className="grant-when";'
+        '  when.textContent=g.unblocked_at?fmtWhen(g.unblocked_at):"";'
+        ' const rev=document.createElement("button");rev.className="grant-rev";rev.textContent="Cofnij";'
+        '  rev.onclick=()=>revokeGrant(g.key||g.ticket,revokeKind);'
+        ' row.append(key,meta,when,rev);return row;}'
+        'async function revokeGrant(key,kind){const st=document.getElementById("grants-status");'
+        ' if(!confirm("Cofnąć trwałe odblokowanie "+key+"?"))return;'
+        ' st.textContent="cofam "+key+"…";'
+        ' try{const r=await fetch("/api/work/unblocks",{method:"POST",'
+        '  headers:{"Content-Type":"application/json"},'
+        '  body:JSON.stringify({action:kind||"revoke",key})});'
+        '  const d=await r.json();st.textContent=d.ok?("cofnięto "+(d.revoked||key)):("błąd: "+(d.error||"?"));'
+        '  loadUnblocks();loadQueue();'
+        ' }catch(e){st.textContent="błąd: "+e;}}'
+        'async function loadUnblocks(andQueue){try{'
+        ' const d=await(await fetch("/api/work/unblocks")).json();'
+        ' window._ledgerPath=d.ledger||"";'
+        ' document.getElementById("grants-path").textContent=d.ledger?("plik: "+d.ledger):"";'
+        ' window._grantKeys=new Set((d.types||[]).map(g=>(g.key||"").trim()).filter(Boolean));'
+        ' window._grantTickets=new Set((d.tickets||[]).map(g=>(g.ticket||g.key||"").trim()).filter(Boolean));'
+        ' const types=document.getElementById("grants-types");types.textContent="";'
+        ' const tks=(d.types||[]);const legacy=(d.tickets||[]);'
+        ' const cnt=document.getElementById("grants-count");'
+        ' cnt.textContent=(tks.length?(tks.length+" typów"):"")+(legacy.length?((tks.length?" · ":"")+legacy.length+" ticketów"):"")'
+        '  ||"brak grantów";'
+        ' if(!tks.length){const e=document.createElement("div");e.className="grants-empty";'
+        '  const msg=document.createElement("span");'
+        '  msg.textContent="Brak grantów per typ — Odblokuj ticket w kolejce (zapisze też klucze waiting/action).";'
+        '  const b=document.createElement("button");b.className="grant-btn";b.textContent="▶ Idź do kolejki";'
+        '  b.onclick=scrollToQueue;e.append(msg,b);types.append(e);}'
+        ' else types.append(...tks.map(g=>grantRow(g,"revoke")));'
+        ' const tw=document.getElementById("grants-tickets-wrap");const tl=document.getElementById("grants-tickets");'
+        ' tl.textContent="";'
+        ' tw.hidden=!legacy.length;'
+        ' if(legacy.length)tl.append(...legacy.map(g=>grantRow(g,"revoke-ticket")));'
+        ' if(andQueue)loadQueue();'
+        ' clearTimeout(loadUnblocks._t);loadUnblocks._t=setTimeout(()=>loadUnblocks(false),15000);'
+        '}catch(e){clearTimeout(loadUnblocks._t);loadUnblocks._t=setTimeout(()=>loadUnblocks(false),20000);}}'
+        'loadUnblocks(true);'
         'async function continueKoru(btn){const s=document.getElementById("korubtnstatus");'
         ' btn.disabled=true;s.textContent="uruchamiam koru…";'
         ' try{const r=await fetch("/api/work/koru",{method:"POST",'
@@ -471,7 +565,7 @@ def render_html(state: dict) -> str:
         '  const d=await r.json();'
         '  if(s)s.textContent=d.ok?(id+" · "+(action||"notatka")+" ✓ ("+new Date().toLocaleTimeString()+")")'
         '    :(id+" błąd: "+(d.error||"?"));'
-        '  loadQueue();loadStatus();'
+        '  loadQueue();loadStatus();loadUnblocks();'
         ' }catch(e){if(s)s.textContent=id+" błąd: "+e;}}'
         'function ticketNoteInline(id,act){act.innerHTML="";'
         ' const i=document.createElement("input");i.className="tk-note";i.placeholder="notatka…";'
@@ -489,13 +583,17 @@ def render_html(state: dict) -> str:
         '  (t.llm||[]).forEach(x=>{const l=document.createElement("span");l.className="llmtag";l.textContent=x;main.append(l);});'
         '  if(t.node){const nd=document.createElement("span");nd.className="nodechip";nd.textContent=t.node;main.append(nd);}'
         '  if(t.schedule){const sc=document.createElement("span");sc.className="schedchip";sc.textContent=t.schedule;main.append(sc);}'
+        '  const gh=ticketGrantHit(t);if(gh){const gc=document.createElement("span");gc.className="grantchip";'
+        '   gc.textContent="✓ grant: "+gh;gc.title="Ten typ jest trwale odblokowany — podobne tickety przechodzą bez kliku";main.append(gc);}'
         ' const meta=document.createElement("span");meta.className="tsrc";'
         '  const wh=document.createElement("span");wh.className="tk-when";wh.textContent=t.updated?("zmiana "+fmtTime(t.updated)):"";'
         '  meta.append(wh,document.createTextNode(t.source?(" · "+t.source):""));'
         ' const act=document.createElement("span");act.className="tk-act";'
         '  const bl=(t.status==="blocked"||t.status==="waiting_input");'
         '  const wip=(t.status==="in_progress"||t.status==="claimed");'
-        '  if(bl)act.append(mkTkBtn("Odblokuj ▶",()=>ticketAct(t.id,"unblock"),true));'
+        '  if(bl){const gl=ticketGrantHit(t);'
+        '   act.append(mkTkBtn(gl?"Odblokuj ticket":"Odblokuj ▶ (+typ)",()=>ticketAct(t.id,"unblock"),!gl));'
+        '   if(gl)act.append(mkTkBtn("Granty",scrollToGrants));}'
         '  if(t.status==="open")act.append(mkTkBtn("▶ Start",()=>ticketAct(t.id,"start"),true));'
         '  if(wip){act.append(mkTkBtn("Gotowe",()=>ticketAct(t.id,"done")));'
         '   act.append(mkTkBtn("Wstrzymaj",()=>ticketAct(t.id,"block")));}'

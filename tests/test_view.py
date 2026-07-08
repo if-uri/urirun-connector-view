@@ -27,6 +27,14 @@ def test_render_returns_html_envelope():
     r = work_render(repo="")
     assert r["ok"] is True and r["contentType"] == "text/html" and r["html"].startswith("<!doctype")
 
+def test_grants_board_has_action_buttons():
+    html = render_html({"now": [], "next": [], "done": [], "blocked": [], "counts": {}})
+    assert "Trwałe odblokowania" in html
+    assert "loadUnblocks" in html and "copyLedgerPath" in html
+    assert "scrollToGrants" in html and "refreshAll" in html
+    assert "grant-btn" in html
+
+
 def test_escaping_prevents_injection():
     html = render_html({"next":[{"uri":"x","desc":"<script>alert(1)</script>"}],
                         "counts":{"next":1}})
