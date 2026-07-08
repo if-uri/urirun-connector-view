@@ -742,6 +742,7 @@ def render_html(state: dict) -> str:
         'async function showTicketHistory(tid){'
         '  let modal = document.getElementById("tkmodal");'
         '  let body = document.getElementById("tkmodal-body");'
+        '  if(modal)modal.classList.add("open");'
         '  if(!modal || !body){'
         '    modal = document.createElement("div");'
         '    modal.id = "tkmodal";'
