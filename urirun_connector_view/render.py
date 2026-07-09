@@ -189,9 +189,33 @@ background:var(--plan-bg);border-radius:5px;padding:2px 7px;margin-top:6px}
 .tk-sub:hover{color:var(--accent)}.tk-sub b{color:var(--dim);font-weight:400}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 16px;overflow:auto}
 .modal.open{display:flex}
-.modal-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;max-width:760px;width:100%;padding:20px 22px}
-.modal-card h3{margin:0 0 10px;font-family:var(--mono);font-size:15px}
+.modal-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;max-width:760px;width:100%;padding:20px 22px;color:var(--ink)}
+.modal-card h3{margin:0 0 10px;font-family:var(--mono);font-size:15px;color:var(--ink)}
 .modal-x{float:right;cursor:pointer;color:var(--faint);font-size:20px;border:0;background:0;line-height:1}
+.hist-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.hist-head h3{margin:0;color:var(--ink)}
+.hist-close{font-size:18px;border:0;background:transparent;color:var(--dim);cursor:pointer;line-height:1;padding:0 4px}
+.hist-close:hover{color:var(--ink)}
+.hist-tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.hist-tab{font:11px var(--mono);padding:4px 10px;background:var(--ground);color:var(--ink);border:1px solid var(--line);border-radius:5px;cursor:pointer}
+.hist-tab.active{background:var(--line);color:var(--ink)}
+#hist-content{color:var(--ink);font-size:12.5px;line-height:1.5}
+#hist-content h4{margin:0 0 8px;font:700 12px var(--mono);color:var(--ink)}
+.hist-empty{color:var(--dim);padding:6px 0 4px}
+.hist-trace{margin-bottom:10px;border:1px solid var(--line);border-radius:6px;background:var(--ground);overflow:hidden}
+.hist-trace.user{background:var(--run-bg)}
+.hist-trace-hdr{padding:4px 8px;background:var(--surface);border-bottom:1px solid var(--line);font-weight:700;font-size:11px;color:var(--ink)}
+.hist-trace-hdr .when{font-weight:400;color:var(--faint);font-size:9.5px}
+.hist-block{padding:4px 8px;color:var(--ink)}
+.hist-hint{font-weight:400;color:var(--faint)}
+.hist-pre{cursor:pointer;font-size:8.5px;white-space:pre-wrap;max-height:80px;overflow:auto;background:var(--surface);color:var(--ink);margin:2px 0;padding:4px;border:1px solid var(--line)}
+.hist-pre.resp{max-height:120px}
+.hist-events-pre{font-size:9px;max-height:280px;overflow:auto;background:var(--ground);color:var(--ink);padding:8px;border:1px solid var(--line)}
+.hist-img-cap{font-size:7px;color:var(--dim);word-break:break-all}
+.hist-imgs{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.hist-imgs img{max-width:140px;max-height:90px;border:1px solid var(--line);border-radius:2px}
+.hist-imgs-lg{display:flex;gap:8px;flex-wrap:wrap}
+.hist-imgs-lg img{max-width:260px;max-height:180px;border:1px solid var(--line)}
 .proc-list{margin:6px 0 14px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px}
 .proc-row{display:grid;grid-template-columns:auto auto 1fr;gap:9px;padding:6px 10px;border-top:1px solid var(--line);font-family:var(--mono);font-size:11px}
 .proc-row:first-child{border-top:0}.proc-row .pt{color:var(--faint)}.proc-row .pl{color:var(--accent);white-space:nowrap}.proc-row .pd{color:var(--dim);word-break:break-all}
@@ -759,32 +783,28 @@ def render_html(state: dict) -> str:
         '    modal.onclick = function(e){ if (e.target === modal) modal.remove(); };'
         '    body = document.createElement("div");'
         '    body.id = "tkmodal-body";'
-        '    body.style.background = "#fff";'
-        '    body.style.color = "#222";'
-        '    body.style.padding = "16px 20px";'
+        '    body.className = "modal-card";'
         '    body.style.width = "min(820px, 95vw)";'
         '    body.style.maxHeight = "85vh";'
         '    body.style.overflow = "auto";'
-        '    body.style.borderRadius = "8px";'
-        '    body.style.boxShadow = "0 10px 30px rgba(0,0,0,0.3)";'
         '    modal.appendChild(body);'
         '    document.body.appendChild(modal);'
         '  }'
-        '  body.innerHTML = "<div style=\\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\\"><h3 style=\\"margin:0\\">Historia ticketa " + tid + "</h3><button onclick=\\"this.closest(\'#tkmodal\').remove()\\" style=\\"font-size:18px;border:none;background:none;cursor:pointer\\">✕</button></div><div>Ładowanie…</div>";'
+        '  body.innerHTML = "<div class=\\"hist-head\\"><h3>Historia ticketa " + tid + "</h3><button class=\\"hist-close\\" onclick=\\"closeTkModal()\\" title=\\"Zamknij\\">✕</button></div><div>Ładowanie…</div>";'
         '  try {'
         '    const [llmRes, evRes] = await Promise.all(['
         '      fetch("/api/ticket/llm-history?ticket=" + encodeURIComponent(tid)).then(r => r.json().catch(() => ({}))),'
         '      fetch("/api/ticket/events?ticket=" + encodeURIComponent(tid)).then(r => r.json().catch(() => ({})))'
         '    ]);'
-        '    let h = "<div style=\\"display:flex;gap:8px;margin-bottom:12px\\">";'
-        '    h += "<button onclick=\\"showLlmTab(this, \'" + tid + "\')\\" style=\\"padding:4px 10px\\">🤖 LLM Dialogi</button>";'
-        '    h += "<button onclick=\\"showEventsTab(this, \'" + tid + "\')\\" style=\\"padding:4px 10px\\">📋 Zdarzenia</button>";'
-        '    h += "<button onclick=\\"showImagesTab(this, \'" + tid + "\')\\" style=\\"padding:4px 10px\\">🖼️ Zdjęcia</button>";'
+        '    let h = "<div class=\\"hist-tabs\\">";'
+        '    h += "<button class=\\"hist-tab\\" onclick=\\"showLlmTab(this, \'" + tid + "\')\\">🤖 LLM Dialogi</button>";'
+        '    h += "<button class=\\"hist-tab\\" onclick=\\"showEventsTab(this, \'" + tid + "\')\\">📋 Zdarzenia</button>";'
+        '    h += "<button class=\\"hist-tab\\" onclick=\\"showImagesTab(this, \'" + tid + "\')\\">🖼️ Zdjęcia</button>";'
         '    h += "</div><div id=\\"hist-content\\"></div>";'
         '    body.innerHTML = body.innerHTML.replace("Ładowanie…", h);'
         '    const content = body.querySelector("#hist-content");'
         '    window._histData = {llm: llmRes, ev: evRes, tid: tid};'
-        '    showLlmTab(body.querySelector("button"), tid);'
+        '    showLlmTab(body.querySelector(".hist-tab"), tid);'
         '  } catch(e) {'
         '    body.innerHTML = "<h3>Historia " + tid + "</h3><pre>Błąd: " + escapeHtml(e + "") + "\\n\\nSprawdź journal: ~/.urirun/host-dashboard/journal/" + tid + "-llm.jsonl</pre>";'
         '  }'
@@ -795,25 +815,26 @@ def render_html(state: dict) -> str:
         '  let html = "<h4>🤖 Historia dialogów LLM (kolejność chronologiczna)</h4>";'
         '  const traces = (d.llm && d.llm.traces) || [];'
         '  if (traces.length === 0) {'
-        '    html += "<div>Brak śladów. Uruchom prepare_and_validate lub deliver z ticket=" + tid + " aby wygenerować pełne logi (z obrazami dla TEACHER).</div>";'
+        '    html += "<div class=\\"hist-empty\\">Brak śladów. Uruchom prepare_and_validate lub deliver z ticket=" + tid + " aby wygenerować pełne logi (z obrazami dla TEACHER).</div>";'
         '  } else {'
         '    traces.forEach((e, i) => {'
         '      const phase = (e.phase || e.event || "llm").toUpperCase();'
         '      const model = e.model || "";'
         '      const isUser = phase.includes("EXECUTOR") || phase.includes("MAIN");'
-        '      const bg = isUser ? "#e6f3ff" : "#f0f0f0";'
-        '      html += "<div style=\\"margin-bottom:10px; border:1px solid #ccc; border-radius:6px; background:" + bg + "; overflow:hidden\\">";'
-        '      html += "<div style=\\"padding:4px 8px; background:#ddd; font-weight:bold; font-size:11px\\">" + phase + (model ? " <span class=llmtag>" + model + "</span>" : "") + "</div>";'
+        '      const when = e.ts ? fmtTime(e.ts) : "";'
+        '      const whenFull = e.ts ? new Date((e.ts<1e12?e.ts*1000:e.ts)).toLocaleString() : "";'
+        '      html += "<div class=\\"hist-trace" + (isUser ? " user" : "") + "\\">";'
+        '      html += "<div class=\\"hist-trace-hdr\\">" + phase + (model ? " <span class=llmtag>" + model + "</span>" : "") + (when ? " <span class=when title=\\"" + whenFull + "\\">· " + when + "</span>" : "") + "</div>";'
         '      if (e.prompt) {'
-        '        html += "<div style=\\"padding:4px 8px\\"><small><b>Prompt:</b></small><pre style=\\"font-size:8.5px; white-space:pre-wrap; max-height:80px; overflow:auto; background:#fff; margin:2px 0; padding:4px; border:1px solid #eee\\">" + escapeHtml(e.prompt) + "</pre></div>";'
+        '        html += "<div class=\\"hist-block\\"><small><b>Prompt:</b> <span class=hist-hint>(kliknij, by rozwinąć/zwinąć)</span></small><pre class=hist-pre onclick=\\"this.style.maxHeight=(this.style.maxHeight===\'none\'?\'80px\':\'none\')\\" title=\\"kliknij aby rozwinąć/zwinąć\\">" + escapeHtml(e.prompt) + "</pre></div>";'
         '      }'
         '      if (e.response) {'
-        '        html += "<div style=\\"padding:4px 8px\\"><small><b>Odpowiedź / decyzja:</b></small><pre style=\\"font-size:8.5px; white-space:pre-wrap; max-height:120px; overflow:auto; background:#fff; margin:2px 0; padding:4px; border:1px solid #eee\\">" + escapeHtml(e.response) + "</pre></div>";'
+        '        html += "<div class=\\"hist-block\\"><small><b>Odpowiedź / decyzja:</b> <span class=hist-hint>(kliknij, by rozwinąć/zwinąć)</span></small><pre class=\\"hist-pre resp\\" onclick=\\"this.style.maxHeight=(this.style.maxHeight===\'none\'?\'120px\':\'none\')\\" title=\\"kliknij aby rozwinąć/zwinąć\\">" + escapeHtml(e.response) + "</pre></div>";'
         '      }'
         '      if (e.image_previews && e.image_previews.length) {'
-        '        html += "<div style=\\"padding:4px 8px; border-top:1px solid #ddd\\"><small><b>📷 Zdjęcia (base64 z capture):</b></small><div style=\\"display:flex; gap:4px; flex-wrap:wrap; margin-top:4px\\">";'
+        '        html += "<div class=\\"hist-block\\" style=\\"border-top:1px solid var(--line)\\"><small><b>📷 Zdjęcia (base64 z capture):</b></small><div class=hist-imgs>";'
         '        e.image_previews.forEach((p, j) => {'
-        '          html += "<div><img src=\\"" + p.data_url + "\\" style=\\"max-width:140px; max-height:90px; border:1px solid #aaa; border-radius:2px\\" title=\\"" + (p.path || "capture" + j) + "\\" /><div style=\\"font-size:7px; color:#555; word-break:break-all\\">" + ((p.path||"").split("/").pop() || "img") + "</div></div>";'
+        '          html += "<div><img src=\\"" + p.data_url + "\\" title=\\"" + (p.path || "capture" + j) + "\\" /><div class=hist-img-cap>" + ((p.path||"").split("/").pop() || "img") + "</div></div>";'
         '        });'
         '        html += "</div></div>";'
         '      }'
@@ -828,8 +849,8 @@ def render_html(state: dict) -> str:
         '  const d = window._histData || {};'
         '  const evs = (d.ev && (d.ev.events || d.ev.execution || d.ev.timeline)) || [];'
         '  let html = "<h4>Historia zdarzeń i execution</h4>";'
-        '  if (evs.length === 0) html += "<div>Brak zdarzeń w journalu.</div>";'
-        '  else html += "<pre style=\\"font-size:9px;max-height:280px;overflow:auto;background:#f8f8f8;padding:8px;border:1px solid #ddd\\">" + escapeHtml(JSON.stringify(evs, null, 2)) + "</pre>";'
+        '  if (evs.length === 0) html += "<div class=\\"hist-empty\\">Brak zdarzeń w journalu.</div>";'
+        '  else html += "<pre class=hist-events-pre>" + escapeHtml(JSON.stringify(evs, null, 2)) + "</pre>";'
         '  c.innerHTML = html;'
         '  highlightTab(btn);'
         '}'
@@ -840,10 +861,10 @@ def render_html(state: dict) -> str:
         '  let imgs = [];'
         '  traces.forEach(e => { if (e.image_previews) imgs = imgs.concat(e.image_previews); });'
         '  let html = "<h4>Zdjęcia z capture (base64)</h4>";'
-        '  if (imgs.length === 0) html += "<div>Brak zdjęć w śladach dla tego ticketa.</div>";'
+        '  if (imgs.length === 0) html += "<div class=\\"hist-empty\\">Brak zdjęć w śladach dla tego ticketa.</div>";'
         '  else {'
-        '    html += "<div style=\\"display:flex;gap:8px;flex-wrap:wrap\\">";'
-        '    imgs.forEach(p => { html += "<div><img src=\\"" + p.data_url + "\\" style=\\"max-width:260px;max-height:180px;border:1px solid #aaa\\"/><div style=\\"font-size:8px\\">" + (p.path||"").split("/").pop() + "</div></div>"; });'
+        '    html += "<div class=hist-imgs-lg>";'
+        '    imgs.forEach(p => { html += "<div><img src=\\"" + p.data_url + "\\"/><div class=hist-img-cap>" + (p.path||"").split("/").pop() + "</div></div>"; });'
         '    html += "</div>";'
         '  }'
         '  c.innerHTML = html;'
@@ -852,7 +873,7 @@ def render_html(state: dict) -> str:
         'function highlightTab(activeBtn) {'
         '  const parent = activeBtn.parentNode;'
         '  if (!parent) return;'
-        '  Array.from(parent.children).forEach(b => b.style.background = b===activeBtn ? "#e0e0e0" : "");'
+        '  Array.from(parent.children).forEach(b => b.classList.toggle("active", b===activeBtn));'
         '}'
         'function escapeHtml(s){ if(!s) return ""; return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }'
         # ---- popup ticketu: pełne procesy + edycja (LLM/tekst/node/allow-deny) ----

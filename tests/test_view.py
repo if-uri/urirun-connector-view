@@ -41,6 +41,13 @@ def test_escaping_prevents_injection():
     assert "<script>alert(1)</script>" not in html and "&lt;script&gt;" in html
 
 
+def test_ticket_history_uses_theme_contrast_classes():
+    html = render_html({"now": [], "next": [], "done": [], "blocked": [], "counts": {}})
+    assert "#hist-content{color:var(--ink)" in html
+    assert "hist-empty" in html and "hist-tab" in html
+    assert 'style=\\"color:#222\\"' not in html
+
+
 def test_where_data_uri_preview_is_not_cache_busted():
     html = render_html({"now": [], "next": [], "done": [], "blocked": [], "counts": {}})
     assert 'function whereImageSrc(url)' in html
