@@ -4,7 +4,12 @@ import json
 from urirun_connector_view import CONNECTOR_ID, urirun_bindings, work_render, work_status
 from urirun_connector_view.render import render_html
 
-ROUTES = {"view://host/work/query/status", "view://host/work/query/render", "view://host/work/plan/command/refresh"}
+ROUTES = {
+    "view://host/work/query/status",
+    "view://host/work/query/render",
+    "view://host/work/plan/command/refresh",
+    "view://host/doctor/query/report",
+}
 
 def test_bindings():
     b = urirun_bindings()["bindings"]
@@ -109,3 +114,17 @@ def test_debug_state_and_snapshot(tmp_path, monkeypatch):
     assert snap["ok"] and snap["path"].endswith(".json") and "test-ticket" in snap["path"].lower()
     lst = dbg.snapshot_list()
     assert lst["ok"] and lst["snapshots"][0]["path"] == snap["path"]
+
+
+def test_debug_admin_token_resolves_only_a_reference(monkeypatch):
+    from urirun_connector_view import debug as dbg
+    monkeypatch.setenv("URIRUN_DEBUG_ADMIN_TOKEN", "mesh-admin-secret")
+    monkeypatch.setenv("URIRUN_DEBUG_ADMIN_TOKEN_REF", "getv://URIRUN_DEBUG_ADMIN_TOKEN")
+    assert dbg._admin_token() == "mesh-admin-secret"
+    monkeypatch.setenv("URIRUN_DEBUG_ADMIN_TOKEN_REF", "literal-token")
+    try:
+        dbg._admin_token()
+    except RuntimeError as error:
+        assert str(error) == "debug_admin_token_ref_invalid"
+    else:
+        raise AssertionError("literal token reference must be rejected")

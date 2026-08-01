@@ -130,6 +130,7 @@ def snapshot_list(limit: int = 20) -> dict[str, Any]:
 # (pull-then-delete: nothing lingers; a new report starts a new session).
 _MESH_URL_ENV = "URIRUN_DEBUG_MESH_URL"
 _MESH_DEFAULT = "https://mesh.urirun.com/api/debug"
+_ADMIN_TOKEN_REF = "getv://URIRUN_DEBUG_ADMIN_TOKEN"
 
 
 def _mesh_url() -> str:
@@ -149,11 +150,26 @@ def _report_key() -> bytes:
     return kf.read_bytes()
 
 
+def _admin_token() -> str:
+    reference = os.environ.get("URIRUN_DEBUG_ADMIN_TOKEN_REF", _ADMIN_TOKEN_REF).strip()
+    if not reference.startswith(("getv://", "secret://", "{getv:", "{secret:")):
+        raise RuntimeError("debug_admin_token_ref_invalid")
+    try:
+        return urirun.resolve_secret(
+            reference,
+            secret_allow=os.environ.get("URIRUN_SECRET_ALLOW", _ADMIN_TOKEN_REF),
+        )
+    except KeyError:
+        return ""
+    except PermissionError as error:
+        raise RuntimeError("debug_admin_token_ref_denied") from error
+
+
 def _mesh_post(path: str, payload: dict, *, admin: bool = False) -> dict:
     from urllib.request import Request, urlopen
     headers = {"Content-Type": "application/json"}
     if admin:  # pull/session-delete are admin-gated on the relay (X-Mesh-Token)
-        tok = os.environ.get("URIRUN_DEBUG_ADMIN_TOKEN") or ""
+        tok = _admin_token()
         if tok:
             headers["X-Mesh-Token"] = tok
     req = Request(_mesh_url() + path, data=json.dumps(payload).encode("utf-8"), headers=headers)
